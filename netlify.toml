@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[[edge_functions]]
+  path = "/api/auth/*"
+  function = "auth"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
