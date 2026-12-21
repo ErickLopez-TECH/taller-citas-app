@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import LoginForm from "./components/LoginForm";
 import AppShell from "./components/AppShell";
+import CitasPanel from "./components/CitasPanel";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -12,7 +13,12 @@ export default function App() {
     fetch("/api/auth/me", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data?.user) setUser(data.user);
+        if (active && data?.user) {
+          setUser({
+            ...data.user,
+            role: data.user.role === "admin" ? "admin" : "cliente",
+          });
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -24,12 +30,20 @@ export default function App() {
     };
   }, []);
 
+  const effectiveModule = user?.role === "admin" ? activeModule : "citas";
+
   async function handleLogout() {
+    if (user?.id) {
+      try {
+        sessionStorage.removeItem(`taller_citas_${user.id}`);
+      } catch {}
+    }
     await fetch("/api/auth/logout", {
       method: "POST",
       credentials: "include",
     }).catch(() => {});
     setUser(null);
+    setActiveModule("citas");
   }
 
   if (checkingSession) {
@@ -47,18 +61,22 @@ export default function App() {
   return (
     <AppShell
       user={user}
-      activeModule={activeModule}
+      activeModule={effectiveModule}
       onSelectModule={setActiveModule}
       onLogout={handleLogout}
     >
-      <section className="ui-card" style={{ maxWidth: "100%" }}>
-        <h1 className="ui-title" style={{ textTransform: "capitalize" }}>
-          {activeModule}
-        </h1>
-        <p className="ui-subtitle">
-          Módulo listo para conectar con Supabase.
-        </p>
-      </section>
+      {effectiveModule === "citas" ? (
+        <CitasPanel user={user} />
+      ) : (
+        <section className="ui-card" style={{ maxWidth: "100%" }}>
+          <h1 className="ui-title" style={{ textTransform: "capitalize" }}>
+            {effectiveModule}
+          </h1>
+          <p className="ui-subtitle">
+            Módulo administrativo listo para conectar con Supabase.
+          </p>
+        </section>
+      )}
     </AppShell>
   );
 }
