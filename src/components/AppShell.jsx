@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "../styles/app-shell.css";
+import CambiarPasswordModal from "./CambiarPasswordModal";
 
 const MODULES = [
   { id: "citas", label: "Citas" },
@@ -16,6 +17,7 @@ export default function AppShell({
   children,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   const isAdmin = user?.role === "admin";
   const visibleModules = isAdmin
@@ -74,6 +76,13 @@ export default function AppShell({
           <button
             type="button"
             className="ui-btn ui-btn-ghost"
+            onClick={() => setPasswordModalOpen(true)}
+          >
+            Cambiar contraseña
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn-ghost"
             onClick={onLogout}
           >
             Cerrar sesión
@@ -84,6 +93,11 @@ export default function AppShell({
       <div className="app-main-wrap">
         <main className="app-content">{children}</main>
       </div>
+
+      <CambiarPasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+      />
     </div>
   );
 }
