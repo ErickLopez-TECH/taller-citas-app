@@ -1,0 +1,82 @@
+import { useState } from "react";
+import "../styles/app-shell.css";
+
+const MODULES = [
+  { id: "citas", label: "Citas" },
+  { id: "clientes", label: "Clientes" },
+  { id: "ordenes", label: "Órdenes" },
+  { id: "reportes", label: "Reportes" },
+];
+
+export default function AppShell({
+  user,
+  activeModule,
+  onSelectModule,
+  onLogout,
+  children,
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  function handleSelect(id) {
+    onSelectModule(id);
+    setMenuOpen(false);
+  }
+
+  return (
+    <div className="app-layout">
+      <header className="app-mobile-bar">
+        <button
+          type="button"
+          className="app-menu-btn"
+          aria-expanded={menuOpen}
+          aria-label="Abrir menú de módulos"
+          onClick={() => setMenuOpen((prev) => !prev)}
+        >
+          {menuOpen ? "Cerrar" : "Menú"}
+        </button>
+        <span className="app-brand">TallerNexus</span>
+        <span className="ui-badge">{MODULES.find((m) => m.id === activeModule)?.label}</span>
+      </header>
+
+      <div
+        className={`app-backdrop ${menuOpen ? "is-open" : ""}`}
+        onClick={() => setMenuOpen(false)}
+      />
+
+      <aside className={`app-sidebar ${menuOpen ? "is-open" : ""}`}>
+        <div className="app-brand">
+          <span className="app-brand-mark">TN</span>
+          <span>TallerNexus</span>
+        </div>
+
+        <nav className="app-nav" aria-label="Módulos del taller">
+          {MODULES.map((mod) => (
+            <button
+              key={mod.id}
+              type="button"
+              className={`app-nav-item ${activeModule === mod.id ? "is-active" : ""}`}
+              onClick={() => handleSelect(mod.id)}
+            >
+              {mod.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="app-sidebar-footer">
+          <span className="app-user-email">{user?.email}</span>
+          <button
+            type="button"
+            className="ui-btn ui-btn-ghost"
+            onClick={onLogout}
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </aside>
+
+      <div className="app-main-wrap">
+        <main className="app-content">{children}</main>
+      </div>
+    </div>
+  );
+}
