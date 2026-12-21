@@ -1,5 +1,5 @@
 const COOKIE_NAME = "taller_sb_access";
-const ALLOWED_ESTADOS = new Set(["programada", "en_proceso", "completada"]);
+const ALLOWED_ESTADOS = new Set(["programada", "en_proceso", "completada", "cancelada"]);
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -21,40 +21,26 @@ function getCookieValue(request, name) {
 
 async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
   const token = getCookieValue(request, COOKIE_NAME);
-  if (!token) {
-    return { error: jsonResponse({ error: "No autenticado" }, 401) };
-  }
+  if (!token) return { error: jsonResponse({ error: "No autenticado" }, 401) };
 
   const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` },
   });
-  if (!userRes.ok) {
-    return { error: jsonResponse({ error: "Sesión inválida o expirada" }, 401) };
-  }
+  if (!userRes.ok) return { error: jsonResponse({ error: "Sesión inválida" }, 401) };
 
   const user = await userRes.json();
   const profileRes = await fetch(
     `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=role`,
-    {
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${token}`,
-      },
-    },
+    { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` } },
   );
   const rows = profileRes.ok ? await profileRes.json().catch(() => []) : [];
   const role = rows[0]?.role === "admin" ? "admin" : "cliente";
-
   return { token, user, role };
 }
 
 export default async function handler(request) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")?.replace(/\/+$/, "");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-
   if (!supabaseUrl || !supabaseAnonKey) {
     return jsonResponse({ error: "Faltan variables en el servidor" }, 500);
   }
@@ -66,13 +52,8 @@ export default async function handler(request) {
 
   if (request.method === "GET") {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/citas?select=id,user_id,cliente_nombre,vehiculo,fecha_hora,estado,notas,created_at&order=fecha_hora.asc`,
-      {
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${ctx.token}`,
-        },
-      },
+      `${supabaseUrl}/rest/v1/citas?select=id,user_id,disponibilidad_id,cliente_nombre,vehiculo,fecha_hora,estado,notas,created_at&order=fecha_hora.asc`,
+      { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },
     );
     const data = await res.json().catch(() => []);
     if (!res.ok) {
@@ -82,10 +63,6 @@ export default async function handler(request) {
   }
 
   if (request.method === "POST") {
-    if (ctx.role !== "admin") {
-      return jsonResponse({ error: "Solo administradores pueden crear citas" }, 403);
-    }
-
     let payload;
     try {
       payload = await request.json();
@@ -93,13 +70,66 @@ export default async function handler(request) {
       return jsonResponse({ error: "JSON inválido" }, 400);
     }
 
-    const estado = ALLOWED_ESTADOS.has(payload?.estado) ? payload.estado : "programada";
+    const disponibilidadId = (payload?.disponibilidad_id || "").trim();
+    if (ctx.role !== "admin" && !disponibilidadId) {
+      return jsonResponse({ error: "Debes seleccionar un horario disponible" }, 400);
+    }
+
+    let fechaHora = payload?.fecha_hora;
+
+    if (disponibilidadId) {
+      const dispRes = await fetch(
+        `${supabaseUrl}/rest/v1/disponibilidad_citas?id=eq.${encodeURIComponent(disponibilidadId)}&select=id,fecha_hora,cupo_max,estado`,
+        { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },
+      );
+      const dispRows = dispRes.ok ? await dispRes.json().catch(() => []) : [];
+      const slot = dispRows[0];
+      if (!slot || slot.estado !== "abierto") {
+        return jsonResponse({ error: "El horario seleccionado no está disponible" }, 409);
+      }
+
+      const ocupRes = await fetch(
+        `${supabaseUrl}/rest/v1/citas?disponibilidad_id=eq.${encodeURIComponent(disponibilidadId)}&estado=neq.cancelada&select=id`,
+        { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },
+      );
+      const ocupRows = ocupRes.ok ? await ocupRes.json().catch(() => []) : [];
+      if (ocupRows.length >= slot.cupo_max) {
+        return jsonResponse({ error: "El horario ya alcanzó su cupo máximo" }, 409);
+      }
+      fechaHora = slot.fecha_hora;
+    }
+
+    const targetUserId =
+      ctx.role === "admin"
+        ? (payload?.user_id || ctx.user.id).trim()
+        : ctx.user.id;
+
+    if (ctx.role !== "admin") {
+      const prevRes = await fetch(
+        `${supabaseUrl}/rest/v1/citas?user_id=eq.${encodeURIComponent(ctx.user.id)}&estado=neq.cancelada&select=fecha_hora&order=fecha_hora.desc&limit=1`,
+        { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },
+      );
+      const prevRows = prevRes.ok ? await prevRes.json().catch(() => []) : [];
+      if (prevRows[0]?.fecha_hora) {
+        const unlockAt = new Date(prevRows[0].fecha_hora).getTime() + 60 * 60 * 1000;
+        if (Date.now() < unlockAt) {
+          return jsonResponse(
+            {
+              error: `Solo puedes agendar otra cita 1 hora después de tu última cita (${new Date(unlockAt).toLocaleTimeString()}).`,
+            },
+            409,
+          );
+        }
+      }
+    }
+
     const row = {
-      user_id: (payload?.user_id || ctx.user.id).trim(),
+      user_id: targetUserId,
+      disponibilidad_id: disponibilidadId || null,
       cliente_nombre: (payload?.cliente_nombre || "").trim(),
       vehiculo: (payload?.vehiculo || "").trim(),
-      fecha_hora: payload?.fecha_hora,
-      estado,
+      fecha_hora: fechaHora,
+      estado: "programada",
       notas: (payload?.notas || "").trim() || null,
     };
 
@@ -131,7 +161,7 @@ export default async function handler(request) {
 
   if (request.method === "PATCH") {
     if (ctx.role !== "admin") {
-      return jsonResponse({ error: "Solo administradores pueden editar citas" }, 403);
+      return jsonResponse({ error: "Solo administradores pueden modificar citas" }, 403);
     }
 
     let payload;
@@ -142,9 +172,7 @@ export default async function handler(request) {
     }
 
     const id = (payload?.id || "").trim();
-    if (!id) {
-      return jsonResponse({ error: "id es obligatorio" }, 400);
-    }
+    if (!id) return jsonResponse({ error: "id es obligatorio" }, 400);
 
     const patch = {};
     if (payload?.estado !== undefined) {
@@ -155,10 +183,6 @@ export default async function handler(request) {
     }
     if (payload?.notas !== undefined) {
       patch.notas = String(payload.notas).trim() || null;
-    }
-
-    if (Object.keys(patch).length === 0) {
-      return jsonResponse({ error: "Nada que actualizar" }, 400);
     }
 
     const res = await fetch(
@@ -177,9 +201,8 @@ export default async function handler(request) {
 
     const data = await res.json().catch(() => []);
     if (!res.ok) {
-      return jsonResponse({ error: data.message || "No se pudo actualizar la cita" }, res.status);
+      return jsonResponse({ error: data.message || "No se pudo actualizar" }, res.status);
     }
-
     return jsonResponse({ cita: Array.isArray(data) ? data[0] : data }, 200);
   }
 
@@ -189,32 +212,24 @@ export default async function handler(request) {
     }
 
     const id = (url.searchParams.get("id") || "").trim();
-    if (!id) {
-      return jsonResponse({ error: "id es obligatorio" }, 400);
-    }
+    if (!id) return jsonResponse({ error: "id es obligatorio" }, 400);
 
     const res = await fetch(
       `${supabaseUrl}/rest/v1/citas?id=eq.${encodeURIComponent(id)}`,
       {
         method: "DELETE",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${ctx.token}`,
-        },
+        headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` },
       },
     );
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      return jsonResponse({ error: data.message || "No se pudo eliminar la cita" }, res.status);
+      return jsonResponse({ error: data.message || "No se pudo eliminar" }, res.status);
     }
-
     return jsonResponse({ ok: true, id }, 200);
   }
 
   return jsonResponse({ error: "Método no permitido" }, 405);
 }
 
-export const config = {
-  path: "/api/citas",
-};
+export const config = { path: "/api/citas" };
