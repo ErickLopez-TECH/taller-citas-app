@@ -99,10 +99,36 @@ export default async function handler(request) {
       fechaHora = slot.fecha_hora;
     }
 
-    const targetUserId =
-      ctx.role === "admin"
-        ? (payload?.user_id || ctx.user.id).trim()
-        : ctx.user.id;
+    let targetUserId = ctx.user.id;
+
+    if (ctx.role === "admin") {
+      const clienteEmail = String(payload?.cliente_email || "").trim().toLowerCase();
+      if (clienteEmail) {
+        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        if (!serviceRoleKey) {
+          return jsonResponse({ error: "Falta SUPABASE_SERVICE_ROLE_KEY en Netlify" }, 500);
+        }
+        const profRes = await fetch(
+          `${supabaseUrl}/rest/v1/profiles?email=eq.${encodeURIComponent(clienteEmail)}&select=id,email`,
+          {
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+          },
+        );
+        const profRows = profRes.ok ? await profRes.json().catch(() => []) : [];
+        if (!profRows[0]?.id) {
+          return jsonResponse(
+            { error: `No existe un cliente registrado con el correo ${clienteEmail}` },
+            404,
+          );
+        }
+        targetUserId = profRows[0].id;
+      } else if (payload?.user_id) {
+        targetUserId = String(payload.user_id).trim();
+      }
+    }
 
     if (ctx.role !== "admin") {
       const prevRes = await fetch(
@@ -123,10 +149,16 @@ export default async function handler(request) {
       }
     }
 
+    const clienteNombre =
+      (payload?.cliente_nombre || "").trim() ||
+      (payload?.cliente_email || "").trim() ||
+      ctx.user.email ||
+      "Cliente";
+
     const row = {
       user_id: targetUserId,
       disponibilidad_id: disponibilidadId || null,
-      cliente_nombre: (payload?.cliente_nombre || "").trim(),
+      cliente_nombre: clienteNombre,
       vehiculo: (payload?.vehiculo || "").trim(),
       fecha_hora: fechaHora,
       estado: "programada",
