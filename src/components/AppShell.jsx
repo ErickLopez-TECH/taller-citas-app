@@ -17,6 +17,11 @@ export default function AppShell({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const isAdmin = user?.role === "admin";
+  const visibleModules = isAdmin
+    ? MODULES
+    : MODULES.filter((mod) => mod.id === "citas");
+
   function handleSelect(id) {
     onSelectModule(id);
     setMenuOpen(false);
@@ -35,7 +40,9 @@ export default function AppShell({
           {menuOpen ? "Cerrar" : "Menú"}
         </button>
         <span className="app-brand">TallerNexus</span>
-        <span className="ui-badge">{MODULES.find((m) => m.id === activeModule)?.label}</span>
+        <span className="ui-badge">
+          {visibleModules.find((m) => m.id === activeModule)?.label || "Citas"}
+        </span>
       </header>
 
       <div
@@ -50,7 +57,7 @@ export default function AppShell({
         </div>
 
         <nav className="app-nav" aria-label="Módulos del taller">
-          {MODULES.map((mod) => (
+          {visibleModules.map((mod) => (
             <button
               key={mod.id}
               type="button"

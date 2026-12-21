@@ -9,11 +9,13 @@ export default function CitasPanel({ user }) {
 
   const [citas, setCitas] = useState([]);
   const [slots, setSlots] = useState([]);
+  const [clientesList, setClientesList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [showSlotForm, setShowSlotForm] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
 
   const [slotForm, setSlotForm] = useState({
     fecha_hora: "",
@@ -23,7 +25,7 @@ export default function CitasPanel({ user }) {
 
   const [citaForm, setCitaForm] = useState({
     disponibilidad_id: "",
-    user_id: user?.id || "",
+    cliente_email: "",
     cliente_nombre: "",
     vehiculo: "",
     notas: "",
@@ -100,6 +102,18 @@ export default function CitasPanel({ user }) {
     loadData({ force: false });
   }, [loadData]);
 
+  useEffect(() => {
+    if (!isAdmin || !showAssignModal || clientesList.length > 0) return;
+    fetch("/api/clientes", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.clientes)) {
+          setClientesList(data.clientes);
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin, showAssignModal, clientesList.length]);
+
   const cooldownInfo = useMemo(() => {
     if (isAdmin) return { blocked: false, unlockAt: null };
     const activas = citas
@@ -156,15 +170,31 @@ export default function CitasPanel({ user }) {
 
   async function handleCreateCita(e) {
     e.preventDefault();
-    if (cooldownInfo.blocked) return;
+    if (!isAdmin && cooldownInfo.blocked) return;
     setError("");
     setSaving(true);
+
+    const payload = isAdmin
+      ? {
+          disponibilidad_id: citaForm.disponibilidad_id,
+          cliente_email: citaForm.cliente_email.trim().toLowerCase(),
+          cliente_nombre: citaForm.cliente_nombre.trim(),
+          vehiculo: citaForm.vehiculo.trim(),
+          notas: citaForm.notas.trim(),
+        }
+      : {
+          disponibilidad_id: citaForm.disponibilidad_id,
+          cliente_nombre: citaForm.cliente_nombre.trim() || user?.email || "Cliente",
+          vehiculo: citaForm.vehiculo.trim(),
+          notas: citaForm.notas.trim(),
+        };
+
     try {
       const res = await fetch("/api/citas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(citaForm),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -187,11 +217,12 @@ export default function CitasPanel({ user }) {
       writeCache(nextCitas, nextSlots);
       setCitaForm({
         disponibilidad_id: "",
-        user_id: user?.id || "",
+        cliente_email: "",
         cliente_nombre: "",
         vehiculo: "",
         notas: "",
       });
+      setShowAssignModal(false);
     } catch {
       setError("Error de red al agendar cita");
     } finally {
@@ -262,7 +293,7 @@ export default function CitasPanel({ user }) {
           <span className="ui-badge">{isAdmin ? "Admin" : "Cliente"}</span>
           <h1 className="ui-title">Citas y disponibilidad</h1>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button
             type="button"
             className="ui-btn ui-btn-ghost"
@@ -271,13 +302,25 @@ export default function CitasPanel({ user }) {
             Actualizar
           </button>
           {isAdmin && (
-            <button
-              type="button"
-              className="ui-btn ui-btn-primary"
-              onClick={() => setShowSlotForm((v) => !v)}
-            >
-              {showSlotForm ? "Cerrar horario" : "Crear horario"}
-            </button>
+            <>
+              <button
+                type="button"
+                className="ui-btn ui-btn-primary"
+                onClick={() => setShowSlotForm((v) => !v)}
+              >
+                {showSlotForm ? "Cerrar horario" : "Crear cita"}
+              </button>
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() => {
+                  setError("");
+                  setShowAssignModal(true);
+                }}
+              >
+                Agendar cita a alguien
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -303,7 +346,7 @@ export default function CitasPanel({ user }) {
             />
           </label>
           <label className="ui-field">
-            <span>Cupo máximo</span>
+            <span>Cupo máximo (cuántas citas en ese horario)</span>
             <input
               className="ui-input"
               type="number"
@@ -321,79 +364,179 @@ export default function CitasPanel({ user }) {
         </form>
       )}
 
-      {!isAdmin && cooldownInfo.blocked ? (
-        <div className="ui-alert-error">
-          Ya tienes una cita reciente. Podrás agendar otra 1 hora después de tu última cita
-          ({cooldownInfo.unlockAt?.toLocaleTimeString()}).
-        </div>
-      ) : (
-        <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12 }}>
-          <label className="ui-field">
-            <span>Seleccionar horario disponible</span>
-            <select
-              className="ui-input"
-              value={citaForm.disponibilidad_id}
-              onChange={(e) =>
-                setCitaForm({ ...citaForm, disponibilidad_id: e.target.value })
-              }
-              required={!isAdmin}
-            >
-              <option value="">Elige un horario...</option>
-              {availableSlots.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles} cupo libre)
-                </option>
-              ))}
-            </select>
-          </label>
-          {isAdmin && (
+      {!isAdmin && (
+        cooldownInfo.blocked ? (
+          <div className="ui-alert-error">
+            Ya tienes una cita reciente. Podrás agendar otra 1 hora después de tu última cita
+            ({cooldownInfo.unlockAt?.toLocaleTimeString()}).
+          </div>
+        ) : (
+          <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12 }}>
             <label className="ui-field">
-              <span>UUID del cliente (opcional)</span>
+              <span>Seleccionar horario disponible</span>
+              <select
+                className="ui-input"
+                value={citaForm.disponibilidad_id}
+                onChange={(e) =>
+                  setCitaForm({ ...citaForm, disponibilidad_id: e.target.value })
+                }
+                required
+              >
+                <option value="">Elige un horario...</option>
+                {availableSlots.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles} cupo libre)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ui-field">
+              <span>Tu nombre</span>
               <input
                 className="ui-input"
-                value={citaForm.user_id}
+                placeholder={user?.email || "Tu nombre"}
+                value={citaForm.cliente_nombre}
                 onChange={(e) =>
-                  setCitaForm({ ...citaForm, user_id: e.target.value })
+                  setCitaForm({ ...citaForm, cliente_nombre: e.target.value })
+                }
+                required
+              />
+            </label>
+            <label className="ui-field">
+              <span>Vehículo</span>
+              <input
+                className="ui-input"
+                value={citaForm.vehiculo}
+                onChange={(e) =>
+                  setCitaForm({ ...citaForm, vehiculo: e.target.value })
+                }
+                required
+              />
+            </label>
+            <label className="ui-field">
+              <span>Notas</span>
+              <input
+                className="ui-input"
+                value={citaForm.notas}
+                onChange={(e) =>
+                  setCitaForm({ ...citaForm, notas: e.target.value })
                 }
               />
             </label>
-          )}
-          <label className="ui-field">
-            <span>Nombre del cliente</span>
-            <input
-              className="ui-input"
-              value={citaForm.cliente_nombre}
-              onChange={(e) =>
-                setCitaForm({ ...citaForm, cliente_nombre: e.target.value })
-              }
-              required
-            />
-          </label>
-          <label className="ui-field">
-            <span>Vehículo</span>
-            <input
-              className="ui-input"
-              value={citaForm.vehiculo}
-              onChange={(e) =>
-                setCitaForm({ ...citaForm, vehiculo: e.target.value })
-              }
-              required
-            />
-          </label>
-          <label className="ui-field">
-            <span>Notas</span>
-            <input
-              className="ui-input"
-              value={citaForm.notas}
-              onChange={(e) =>
-                setCitaForm({ ...citaForm, notas: e.target.value })
-              }
-            />
-          </label>
-          <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
-            {saving ? "Agendando..." : isAdmin ? "Asignar cita" : "Agendar cita"}
-          </button>
-        </form>
+            <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
+              {saving ? "Agendando..." : "Agendar cita"}
+            </button>
+          </form>
+        )
+      )}
+
+      {isAdmin && showAssignModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.5)",
+            display: "grid",
+            placeItems: "center",
+            padding: 16,
+            zIndex: 50,
+          }}
+        >
+          <div className="ui-card" style={{ width: "100%", maxWidth: 460 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 className="ui-title" style={{ fontSize: 18 }}>
+                Agendar cita a alguien
+              </h2>
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() => setShowAssignModal(false)}
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12 }}>
+              <label className="ui-field">
+                <span>Horario disponible (opcional)</span>
+                <select
+                  className="ui-input"
+                  value={citaForm.disponibilidad_id}
+                  onChange={(e) =>
+                    setCitaForm({ ...citaForm, disponibilidad_id: e.target.value })
+                  }
+                >
+                  <option value="">Sin bloque fijo...</option>
+                  {availableSlots.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles} cupo libre)
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="ui-field">
+                <span>Correo del cliente</span>
+                <input
+                  className="ui-input"
+                  type="email"
+                  list="clientes-sugeridos"
+                  placeholder="cliente@correo.com"
+                  value={citaForm.cliente_email}
+                  onChange={(e) =>
+                    setCitaForm({ ...citaForm, cliente_email: e.target.value })
+                  }
+                  required
+                />
+                <datalist id="clientes-sugeridos">
+                  {clientesList.map((c) => (
+                    <option key={c.id} value={c.email || ""} />
+                  ))}
+                </datalist>
+              </label>
+
+              <label className="ui-field">
+                <span>Nombre del cliente</span>
+                <input
+                  className="ui-input"
+                  placeholder="Ej. Carlos Pérez"
+                  value={citaForm.cliente_nombre}
+                  onChange={(e) =>
+                    setCitaForm({ ...citaForm, cliente_nombre: e.target.value })
+                  }
+                  required
+                />
+              </label>
+
+              <label className="ui-field">
+                <span>Vehículo</span>
+                <input
+                  className="ui-input"
+                  value={citaForm.vehiculo}
+                  onChange={(e) =>
+                    setCitaForm({ ...citaForm, vehiculo: e.target.value })
+                  }
+                  required
+                />
+              </label>
+
+              <label className="ui-field">
+                <span>Notas</span>
+                <input
+                  className="ui-input"
+                  value={citaForm.notas}
+                  onChange={(e) =>
+                    setCitaForm({ ...citaForm, notas: e.target.value })
+                  }
+                />
+              </label>
+
+              <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
+                {saving ? "Asignando..." : "Confirmar cita"}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
 
       {loading ? (
@@ -417,11 +560,6 @@ export default function CitasPanel({ user }) {
                 <tr key={c.id} style={{ borderBottom: "1px solid var(--border-soft)" }}>
                   <td style={{ padding: 10 }}>
                     <strong>{c.cliente_nombre}</strong>
-                    {isAdmin && (
-                      <div className="ui-subtitle" style={{ fontSize: 11 }}>
-                        {String(c.user_id || "").slice(0, 8)}...
-                      </div>
-                    )}
                   </td>
                   <td style={{ padding: 10 }}>{c.vehiculo}</td>
                   <td style={{ padding: 10 }}>
