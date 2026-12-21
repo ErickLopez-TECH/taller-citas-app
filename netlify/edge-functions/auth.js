@@ -33,6 +33,21 @@ function buildCookieHeader(value, maxAge, isHttps) {
   return parts.join("; ");
 }
 
+async function resolveRole(supabaseUrl, supabaseAnonKey, token, userId) {
+  const res = await fetch(
+    `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role`,
+    {
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+  if (!res.ok) return "cliente";
+  const rows = await res.json().catch(() => []);
+  return rows[0]?.role === "admin" ? "admin" : "cliente";
+}
+
 export default async function handler(request) {
   const url = new URL(request.url);
   const isHttps = url.protocol === "https:";
@@ -67,19 +82,31 @@ export default async function handler(request) {
     });
 
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.access_token) {
+    if (!res.ok || !data.access_token || !data.user?.id) {
       return jsonResponse(
         { error: data.msg || data.error_description || "Credenciales inválidas" },
         res.ok ? 401 : res.status,
       );
     }
 
+    const role = await resolveRole(
+      supabaseUrl,
+      supabaseAnonKey,
+      data.access_token,
+      data.user.id,
+    );
+
     const cookie = buildCookieHeader(
       encodeURIComponent(data.access_token),
       data.expires_in || 3600,
       isHttps,
     );
-    return jsonResponse({ user: data.user }, 200, { "Set-Cookie": cookie });
+
+    return jsonResponse(
+      { user: { ...data.user, role } },
+      200,
+      { "Set-Cookie": cookie },
+    );
   }
 
   if (url.pathname.endsWith("/me") && request.method === "GET") {
@@ -100,7 +127,9 @@ export default async function handler(request) {
     }
 
     const user = await res.json();
-    return jsonResponse({ user }, 200);
+    const role = await resolveRole(supabaseUrl, supabaseAnonKey, token, user.id);
+
+    return jsonResponse({ user: { ...user, role } }, 200);
   }
 
   if (url.pathname.endsWith("/logout") && request.method === "POST") {
