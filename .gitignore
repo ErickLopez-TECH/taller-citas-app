@@ -22,3 +22,19 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Variables de entorno y secretos
+.env
+.env.local
+.env.*
+!.env.example
+
+# Runner local de Edge (si no quieres versionarlo)
+dev-edge.mjs
+dev-edge.ts
+
+# Caches / builds auxiliares
+.netlify/
+.cache/
+*.tsbuildinfo
+coverage/

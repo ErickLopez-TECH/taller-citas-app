@@ -133,6 +133,18 @@ export default function CitasPanel({ user }) {
     [slots],
   );
 
+  const clientesFiltrados = useMemo(() => {
+    const q = citaForm.cliente_email.trim().toLowerCase();
+    if (!q) return [];
+    return clientesList
+      .filter((c) => {
+        const email = String(c.email || "").toLowerCase();
+        const nombre = String(c.nombre || c.full_name || "").toLowerCase();
+        return email.includes(q) || nombre.includes(q);
+      })
+      .slice(0, 6);
+  }, [clientesList, citaForm.cliente_email]);
+
   async function handleCreateSlot(e) {
     e.preventDefault();
     if (!isAdmin) return;
@@ -372,6 +384,9 @@ export default function CitasPanel({ user }) {
           </div>
         ) : (
           <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12 }}>
+            <p className="ui-subtitle" style={{ margin: 0 }}>
+              Se asociará a tu sesión: <strong>{user?.email}</strong>
+            </p>
             <label className="ui-field">
               <span>Seleccionar horario disponible</span>
               <select
@@ -476,7 +491,7 @@ export default function CitasPanel({ user }) {
               </label>
 
               <label className="ui-field">
-                <span>Correo del cliente</span>
+                <span>Correo del cliente (registrado)</span>
                 <input
                   className="ui-input"
                   type="email"
@@ -490,9 +505,54 @@ export default function CitasPanel({ user }) {
                 />
                 <datalist id="clientes-sugeridos">
                   {clientesList.map((c) => (
-                    <option key={c.id} value={c.email || ""} />
+                    <option
+                      key={c.id}
+                      value={c.email || ""}
+                      label={c.nombre || c.full_name || ""}
+                    />
                   ))}
                 </datalist>
+
+                {clientesFiltrados.length > 0 && (
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 4,
+                      marginTop: 6,
+                      maxHeight: 150,
+                      overflowY: "auto",
+                      border: "1px solid var(--border-soft)",
+                      borderRadius: 8,
+                      padding: 6,
+                    }}
+                  >
+                    {clientesFiltrados.map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        className="ui-btn ui-btn-ghost"
+                        style={{
+                          justifyContent: "space-between",
+                          textAlign: "left",
+                          fontSize: 12,
+                        }}
+                        onClick={() =>
+                          setCitaForm((prev) => ({
+                            ...prev,
+                            cliente_email: c.email || "",
+                            cliente_nombre:
+                              prev.cliente_nombre || c.nombre || c.full_name || "",
+                          }))
+                        }
+                      >
+                        <span>{c.email}</span>
+                        <span className="ui-subtitle">
+                          {c.nombre || c.full_name || "Cliente"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </label>
 
               <label className="ui-field">

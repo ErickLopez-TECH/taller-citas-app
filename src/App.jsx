@@ -3,6 +3,10 @@ import LoginForm from "./components/LoginForm";
 import AppShell from "./components/AppShell";
 import CitasPanel from "./components/CitasPanel";
 import ClientesPanel from "./components/ClientesPanel";
+import OrdenesPanel from "./components/OrdenesPanel";
+import ReportesPanel from "./components/ReportesPanel";
+
+const ADMIN_ONLY_MODULES = new Set(["clientes", "reportes"]);
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -31,15 +35,27 @@ export default function App() {
     };
   }, []);
 
-  const effectiveModule = user?.role === "admin" ? activeModule : "citas";
+  const isAdmin = user?.role === "admin";
+  const effectiveModule =
+    !isAdmin && ADMIN_ONLY_MODULES.has(activeModule) ? "citas" : activeModule;
+
+  function invalidateTallerCache(userId = user?.id) {
+    if (!userId) return;
+    try {
+      sessionStorage.removeItem(`taller_citas_${userId}`);
+      sessionStorage.removeItem(`taller_clientes_${userId}`);
+      sessionStorage.removeItem(`taller_ordenes_${userId}`);
+      // AGREGADO: limpia también la caché de Reportes con TTL del usuario
+      Object.keys(sessionStorage).forEach((key) => {
+        if (key.startsWith(`taller_reportes_v1_${userId}_`)) {
+          sessionStorage.removeItem(key);
+        }
+      });
+    } catch {}
+  }
 
   async function handleLogout() {
-    if (user?.id) {
-      try {
-        sessionStorage.removeItem(`taller_citas_${user.id}`);
-        sessionStorage.removeItem(`taller_clientes_${user.id}`);
-      } catch {}
-    }
+    invalidateTallerCache(user?.id);
     await fetch("/api/auth/logout", {
       method: "POST",
       credentials: "include",
@@ -69,10 +85,17 @@ export default function App() {
     >
       {effectiveModule === "citas" ? (
         <CitasPanel user={user} />
-      ) :effectiveModule === "clientes" ? (
+      ) : effectiveModule === "clientes" ? (
         <ClientesPanel user={user} />
-      ) :
-       (
+      ) : effectiveModule === "ordenes" ? (
+        <OrdenesPanel
+          user={user}
+          onInvalidateCache={() => invalidateTallerCache(user.id)}
+        />
+      ) : effectiveModule === "reportes" ? (
+        // AGREGADO: renderiza el panel de Reportes cuando el módulo activo es "reportes"
+        <ReportesPanel user={user} />
+      ) : (
         <section className="ui-card" style={{ maxWidth: "100%" }}>
           <h1 className="ui-title" style={{ textTransform: "capitalize" }}>
             {effectiveModule}

@@ -22,7 +22,7 @@ export default function AppShell({
   const isAdmin = user?.role === "admin";
   const visibleModules = isAdmin
     ? MODULES
-    : MODULES.filter((mod) => mod.id === "citas");
+    : MODULES.filter((mod) => mod.id === "citas" || mod.id === "ordenes");
 
   function handleSelect(id) {
     onSelectModule(id);
@@ -31,7 +31,7 @@ export default function AppShell({
 
   return (
     <div className="app-layout">
-      <header className="app-mobile-bar">
+      <header className="app-mobile-bar no-print">
         <button
           type="button"
           className="app-menu-btn"
@@ -48,11 +48,11 @@ export default function AppShell({
       </header>
 
       <div
-        className={`app-backdrop ${menuOpen ? "is-open" : ""}`}
+        className={`app-backdrop no-print ${menuOpen ? "is-open" : ""}`}
         onClick={() => setMenuOpen(false)}
       />
 
-      <aside className={`app-sidebar ${menuOpen ? "is-open" : ""}`}>
+      <aside className={`app-sidebar no-print ${menuOpen ? "is-open" : ""}`}>
         <div className="app-brand">
           <span className="app-brand-mark">TN</span>
           <span>TallerNexus</span>

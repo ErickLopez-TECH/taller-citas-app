@@ -160,3 +160,54 @@
     padding: 18px 16px;
   }
 }
+
+@media print {
+  @page {
+    size: auto;
+    margin: 12mm;
+  }
+
+  .no-print,
+  .app-mobile-bar,
+  .app-backdrop,
+  .app-sidebar,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  html,
+  body,
+  .app-layout,
+  .app-main-wrap,
+  .app-content {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .print\:border-0,
+  .print\:border-0 * {
+    visibility: visible;
+  }
+
+  .print\:border-0 {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+}

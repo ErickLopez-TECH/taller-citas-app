@@ -1,10 +1,12 @@
 const COOKIE_NAME = "taller_sb_access";
 const ALLOWED_ESTADOS = new Set(["programada", "en_proceso", "completada", "cancelada"]);
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json; charset=utf-8" },
   });
 }
 
@@ -19,6 +21,14 @@ function getCookieValue(request, name) {
   return null;
 }
 
+function getEnv(key) {
+  return (
+    globalThis.Deno?.env?.get?.(key) ??
+    globalThis.Netlify?.env?.get?.(key) ??
+    globalThis.process?.env?.[key]
+  );
+}
+
 async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
   const token = getCookieValue(request, COOKIE_NAME);
   if (!token) return { error: jsonResponse({ error: "No autenticado" }, 401) };
@@ -30,17 +40,24 @@ async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
 
   const user = await userRes.json();
   const profileRes = await fetch(
-    `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=role`,
+    `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=role,email`,
     { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` } },
   );
   const rows = profileRes.ok ? await profileRes.json().catch(() => []) : [];
   const role = rows[0]?.role === "admin" ? "admin" : "cliente";
-  return { token, user, role };
+  return {
+    token,
+    user,
+    role,
+    email: String(rows[0]?.email || user.email || "").trim().toLowerCase() || null,
+  };
 }
 
 export default async function handler(request) {
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.replace(/\/+$/, "");
-  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const supabaseUrl = getEnv("SUPABASE_URL")?.replace(/\/+$/, "");
+  const supabaseAnonKey = getEnv("SUPABASE_ANON_KEY");
+  const serviceRoleKey = getEnv("SUPABASE_SERVICE_ROLE_KEY");
+
   if (!supabaseUrl || !supabaseAnonKey) {
     return jsonResponse({ error: "Faltan variables en el servidor" }, 500);
   }
@@ -59,7 +76,36 @@ export default async function handler(request) {
     if (!res.ok) {
       return jsonResponse({ error: data.message || "Error al cargar citas" }, res.status);
     }
-    return jsonResponse({ citas: data, role: ctx.role }, 200);
+
+    let citas = Array.isArray(data) ? data : [];
+
+    if (ctx.role === "admin" && serviceRoleKey && citas.length > 0) {
+      const ids = [...new Set(citas.map((c) => c.user_id).filter((id) => UUID_REGEX.test(id)))];
+      if (ids.length > 0) {
+        const profRes = await fetch(
+          `${supabaseUrl}/rest/v1/profiles?id=in.(${ids.join(",")})&select=id,email`,
+          {
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+          },
+        );
+        const profRows = profRes.ok ? await profRes.json().catch(() => []) : [];
+        const emailById = new Map(profRows.map((p) => [p.id, p.email]));
+        citas = citas.map((c) => ({
+          ...c,
+          cliente_email: emailById.get(c.user_id) || null,
+        }));
+      }
+    } else {
+      citas = citas.map((c) => ({
+        ...c,
+        cliente_email: c.user_id === ctx.user.id ? ctx.email : null,
+      }));
+    }
+
+    return jsonResponse({ citas, role: ctx.role }, 200);
   }
 
   if (request.method === "POST") {
@@ -99,14 +145,15 @@ export default async function handler(request) {
       fechaHora = slot.fecha_hora;
     }
 
+    // Cliente: siempre usa su propia sesión (nunca acepta correo/user_id del body)
     let targetUserId = ctx.user.id;
+    let resolvedEmail = ctx.email;
 
     if (ctx.role === "admin") {
       const clienteEmail = String(payload?.cliente_email || "").trim().toLowerCase();
       if (clienteEmail) {
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
         if (!serviceRoleKey) {
-          return jsonResponse({ error: "Falta SUPABASE_SERVICE_ROLE_KEY en Netlify" }, 500);
+          return jsonResponse({ error: "Falta SUPABASE_SERVICE_ROLE_KEY en el servidor" }, 500);
         }
         const profRes = await fetch(
           `${supabaseUrl}/rest/v1/profiles?email=eq.${encodeURIComponent(clienteEmail)}&select=id,email`,
@@ -125,7 +172,8 @@ export default async function handler(request) {
           );
         }
         targetUserId = profRows[0].id;
-      } else if (payload?.user_id) {
+        resolvedEmail = profRows[0].email?.toLowerCase() || clienteEmail;
+      } else if (payload?.user_id && UUID_REGEX.test(String(payload.user_id).trim())) {
         targetUserId = String(payload.user_id).trim();
       }
     }
@@ -150,10 +198,9 @@ export default async function handler(request) {
     }
 
     const clienteNombre =
-      (payload?.cliente_nombre || "").trim() ||
-      (payload?.cliente_email || "").trim() ||
-      ctx.user.email ||
-      "Cliente";
+      ctx.role !== "admin"
+        ? (payload?.cliente_nombre || "").trim() || ctx.email || "Cliente"
+        : (payload?.cliente_nombre || "").trim() || resolvedEmail || "Cliente";
 
     const row = {
       user_id: targetUserId,
@@ -188,7 +235,8 @@ export default async function handler(request) {
       return jsonResponse({ error: data.message || "No se pudo crear la cita" }, res.status);
     }
 
-    return jsonResponse({ cita: Array.isArray(data) ? data[0] : data }, 201);
+    const cita = Array.isArray(data) ? data[0] : data;
+    return jsonResponse({ cita: { ...cita, cliente_email: resolvedEmail } }, 201);
   }
 
   if (request.method === "PATCH") {
