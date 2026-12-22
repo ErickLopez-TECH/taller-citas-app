@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function CambiarPasswordModal({ open, onClose }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -8,12 +8,37 @@ export default function CambiarPasswordModal({ open, onClose }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  function resetFeedback() {
+    setError("");
+    setSuccess("");
+  }
+
+  function handleClose() {
+    resetFeedback();
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    onClose?.();
+  }
+
+  useEffect(() => {
+    if (!open) return;
+
+    function onKeyDown(e) {
+      if (e.key === "Escape" && !saving) {
+        handleClose();
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   if (!open) return null;
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setError("");
-    setSuccess("");
+    resetFeedback();
 
     if (newPassword.length < 6) {
       setError("La nueva contraseña debe tener al menos 6 caracteres.");
@@ -21,6 +46,10 @@ export default function CambiarPasswordModal({ open, onClose }) {
     }
     if (newPassword !== confirmPassword) {
       setError("La confirmación no coincide con la nueva contraseña.");
+      return;
+    }
+    if (currentPassword && newPassword === currentPassword) {
+      setError("La nueva contraseña debe ser distinta a la actual.");
       return;
     }
 
@@ -60,13 +89,27 @@ export default function CambiarPasswordModal({ open, onClose }) {
         padding: 16,
         zIndex: 60,
       }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) handleClose();
+      }}
     >
-      <div className="ui-card" style={{ width: "100%", maxWidth: 420 }}>
+      <div
+        className="ui-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cambiar-password-title"
+        style={{ width: "100%", maxWidth: 420 }}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 className="ui-title" style={{ fontSize: 18 }}>
+          <h2 id="cambiar-password-title" className="ui-title" style={{ fontSize: 18 }}>
             Cambiar contraseña
           </h2>
-          <button type="button" className="ui-btn ui-btn-ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="ui-btn ui-btn-ghost"
+            onClick={handleClose}
+            disabled={saving}
+          >
             Cerrar
           </button>
         </div>
@@ -78,8 +121,12 @@ export default function CambiarPasswordModal({ open, onClose }) {
               className="ui-input"
               type="password"
               value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              onChange={(e) => {
+                setCurrentPassword(e.target.value);
+                if (error || success) resetFeedback();
+              }}
               autoComplete="current-password"
+              disabled={saving}
             />
           </label>
 
@@ -90,8 +137,12 @@ export default function CambiarPasswordModal({ open, onClose }) {
               type="password"
               minLength={6}
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                if (error || success) resetFeedback();
+              }}
               autoComplete="new-password"
+              disabled={saving}
               required
             />
           </label>
@@ -103,8 +154,12 @@ export default function CambiarPasswordModal({ open, onClose }) {
               type="password"
               minLength={6}
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                if (error || success) resetFeedback();
+              }}
               autoComplete="new-password"
+              disabled={saving}
               required
             />
           </label>
@@ -114,7 +169,11 @@ export default function CambiarPasswordModal({ open, onClose }) {
               {error}
             </div>
           )}
-          {success && <div className="ui-badge">{success}</div>}
+          {success && (
+            <div className="ui-badge" role="status">
+              {success}
+            </div>
+          )}
 
           <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
             {saving ? "Guardando..." : "Guardar contraseña"}

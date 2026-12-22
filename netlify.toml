@@ -3,6 +3,10 @@
   publish = "dist"
 
 [[edge_functions]]
+  path = "/api/auth/password"
+  function = "password"
+
+[[edge_functions]]
   path = "/api/auth/*"
   function = "auth"
 

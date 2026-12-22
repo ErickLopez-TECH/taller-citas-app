@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "../styles/ordenes.css";
 import { abrirComprobanteParaPdf } from "../services/imprimirComprobante";
 import {
@@ -56,6 +56,8 @@ export default function OrdenesPanel({ onInvalidateCache }) {
   const [search, setSearch] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savingCreate, setSavingCreate] = useState(false);
+  const [patchingId, setPatchingId] = useState(null);
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedOrden, setSelectedOrden] = useState(null);
@@ -63,6 +65,8 @@ export default function OrdenesPanel({ onInvalidateCache }) {
   const [citas, setCitas] = useState([]);
   const [loadingCitas, setLoadingCitas] = useState(false);
   const [citaFiltro, setCitaFiltro] = useState("");
+
+  const mountedRef = useRef(false);
 
   const [form, setForm] = useState({
     cita_id: "",
@@ -103,11 +107,20 @@ export default function OrdenesPanel({ onInvalidateCache }) {
     };
   }, [items, form.impuesto]);
 
-  async function loadOrdenes(qVal = search, estVal = estadoFiltro) {
+  const loadOrdenes = useCallback(async (qVal = "", estVal = "") => {
+    const qClean = String(qVal || "").trim();
+    const estClean = String(estVal || "").trim();
+    const hasFilter = Boolean(qClean || estClean);
+    const limit = hasFilter ? 20 : 10;
+
     setLoading(true);
     setError("");
     try {
-      const data = await fetchOrdenes({ q: qVal, estado: estVal });
+      const data = await fetchOrdenes({
+        q: qClean,
+        estado: estClean,
+        limit,
+      });
       setOrdenes(data.ordenes || []);
       setRole(data.role || "cliente");
     } catch (e) {
@@ -115,7 +128,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   async function openCreateForm() {
     const next = !showCreate;
@@ -164,8 +177,13 @@ export default function OrdenesPanel({ onInvalidateCache }) {
   }, [citas, citaFiltro]);
 
   useEffect(() => {
-    loadOrdenes();
-  }, [estadoFiltro]);
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      loadOrdenes(search, estadoFiltro);
+      return;
+    }
+    loadOrdenes(search, estadoFiltro);
+  }, [estadoFiltro, loadOrdenes]);
 
   function updateItem(idx, patch) {
     setItems((prev) =>
@@ -188,7 +206,10 @@ export default function OrdenesPanel({ onInvalidateCache }) {
 
   async function handleCreate(e) {
     e.preventDefault();
+    if (savingCreate) return;
     setError("");
+    setSavingCreate(true);
+
     const cleanItems = items
       .filter((it) => it.descripcion.trim())
       .map((it) => ({
@@ -209,17 +230,21 @@ export default function OrdenesPanel({ onInvalidateCache }) {
         items: cleanItems,
       });
       const ordenCompleta = { ...created, items: created.items || cleanItems };
+      setOrdenes((prev) => [ordenCompleta, ...prev].slice(0, 20));
       setShowCreate(false);
       onInvalidateCache?.();
       setSelectedOrden(ordenCompleta);
-      await loadOrdenes();
     } catch (e) {
       setError(e.message);
+    } finally {
+      setSavingCreate(false);
     }
   }
 
   async function handlePatch(ordenId, patch) {
+    if (patchingId) return;
     setError("");
+    setPatchingId(ordenId);
     try {
       const updated = await updateOrden({ id: ordenId, ...patch });
       onInvalidateCache?.();
@@ -231,6 +256,8 @@ export default function OrdenesPanel({ onInvalidateCache }) {
       }
     } catch (e) {
       setError(e.message);
+    } finally {
+      setPatchingId(null);
     }
   }
 
@@ -240,7 +267,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
         <div>
           <h1 className="ui-title">Órdenes de servicio</h1>
           <p className="ui-subtitle">
-            Comprobante maestro-detalle vinculado a citas, listo para PDF y
+            Comprobante vinculado a citas, listo para PDF y
             WhatsApp.
           </p>
         </div>
@@ -281,9 +308,10 @@ export default function OrdenesPanel({ onInvalidateCache }) {
         <button
           type="button"
           className="ui-btn"
+          disabled={loading}
           onClick={() => loadOrdenes(search, estadoFiltro)}
         >
-          Buscar
+          {loading ? "Buscando..." : "Buscar"}
         </button>
       </div>
 
@@ -399,7 +427,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
 
           <div>
             <div className="ord-header">
-              <strong>2. Detalle de trabajos y repuestos (Maestro-Detalle)</strong>
+              <strong>2. Detalle de trabajos y repuestos</strong>
               <button type="button" className="ui-btn" onClick={addItem}>
                 + Agregar línea
               </button>
@@ -516,8 +544,12 @@ export default function OrdenesPanel({ onInvalidateCache }) {
             </div>
           </div>
 
-          <button type="submit" className="ui-btn ui-btn-primary">
-            Guardar comprobante de orden
+          <button
+            type="submit"
+            className="ui-btn ui-btn-primary"
+            disabled={savingCreate}
+          >
+            {savingCreate ? "Guardando..." : "Guardar comprobante de orden"}
           </button>
         </form>
       )}
@@ -561,6 +593,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
                       <select
                         className="ui-input"
                         value={o.estado}
+                        disabled={patchingId === o.id}
                         onChange={(e) =>
                           handlePatch(o.id, { estado: e.target.value })
                         }
@@ -580,6 +613,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
                       <select
                         className="ui-input"
                         value={o.estado_pago}
+                        disabled={patchingId === o.id}
                         onChange={(e) =>
                           handlePatch(o.id, { estado_pago: e.target.value })
                         }

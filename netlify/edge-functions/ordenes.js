@@ -1,4 +1,10 @@
 const COOKIE_NAME = "taller_sb_access";
+const SESSION_CACHE_TTL_MS = 60_000;
+const sessionCache = new Map();
+
+const DEFAULT_LIMIT = 10;
+const MAX_SEARCH_LIMIT = 20;
+
 const ALLOWED_ESTADOS = new Set([
   "abierta",
   "en_diagnostico",
@@ -39,8 +45,12 @@ function getEnv(key) {
   );
 }
 
+// Normaliza y escapa caracteres especiales para ILIKE en PostgREST
 function escapePostgrestIlike(value) {
-  return value.replace(/[%_*,().]/g, (ch) => `\\${ch}`);
+  return value
+    .replace(/[%_*\\(),.]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function buildFolio() {
@@ -64,14 +74,42 @@ function normalizeItems(rawItems) {
     }));
 }
 
+function decodeJwtPayload(token) {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+}
+
 async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
   const token = getCookieValue(request, COOKIE_NAME);
   if (!token) return { error: jsonResponse({ error: "No autenticado" }, 401) };
 
+  const now = Date.now();
+  const cached = sessionCache.get(token);
+  if (cached && cached.expiresAt > now) {
+    return cached.ctx;
+  }
+
+  const jwtPayload = decodeJwtPayload(token);
+  const expMs = jwtPayload?.exp ? jwtPayload.exp * 1000 : 0;
+  if (expMs && expMs <= now) {
+    sessionCache.delete(token);
+    return { error: jsonResponse({ error: "Sesión expirada" }, 401) };
+  }
+
   const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` },
   });
-  if (!userRes.ok) return { error: jsonResponse({ error: "Sesión inválida" }, 401) };
+  if (!userRes.ok) {
+    sessionCache.delete(token);
+    return { error: jsonResponse({ error: "Sesión inválida" }, 401) };
+  }
 
   const user = await userRes.json();
   const profileRes = await fetch(
@@ -80,7 +118,25 @@ async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
   );
   const rows = profileRes.ok ? await profileRes.json().catch(() => []) : [];
   const role = rows[0]?.role === "admin" ? "admin" : "cliente";
-  return { token, user, role, profileEmail: rows[0]?.email || user.email || null };
+
+  const ctx = {
+    token,
+    user,
+    role,
+    profileEmail: rows[0]?.email || user.email || null,
+  };
+
+  if (sessionCache.size > 200) {
+    for (const [k, v] of sessionCache.entries()) {
+      if (v.expiresAt <= now) sessionCache.delete(k);
+    }
+  }
+
+  sessionCache.set(token, {
+    ctx,
+    expiresAt: Math.min(now + SESSION_CACHE_TTL_MS, expMs || now + SESSION_CACHE_TTL_MS),
+  });
+  return ctx;
 }
 
 export default async function handler(request) {
@@ -96,9 +152,22 @@ export default async function handler(request) {
   const url = new URL(request.url);
 
   if (request.method === "GET") {
-    const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+    const rawQ = (url.searchParams.get("q") || "").trim().toLowerCase();
+    const q = escapePostgrestIlike(rawQ);
     const estado = (url.searchParams.get("estado") || "").trim();
     const folioExacto = (url.searchParams.get("folio") || "").trim();
+    const hasSearch = Boolean(q || estado || folioExacto);
+
+    const rawLimit = Number(url.searchParams.get("limit"));
+    const maxAllowed = hasSearch ? MAX_SEARCH_LIMIT : DEFAULT_LIMIT;
+    const limit =
+      Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.min(Math.floor(rawLimit), maxAllowed)
+        : maxAllowed;
+
+    const rawOffset = Number(url.searchParams.get("offset"));
+    const offset =
+      Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
 
     const params = new URLSearchParams();
     params.set(
@@ -111,41 +180,33 @@ export default async function handler(request) {
       params.set("estado", `eq.${estado}`);
     }
     if (folioExacto) {
-      params.set("folio", `eq.${folioExacto}`);
+      const safeFolio = escapePostgrestIlike(folioExacto);
+      if (safeFolio) params.set("folio", `ilike.*${safeFolio}*`);
     }
 
     if (q) {
-      const safe = escapePostgrestIlike(q);
-      const filters = [
-        `folio.ilike.*${safe}*`,
-        `cliente_nombre.ilike.*${safe}*`,
-        `vehiculo.ilike.*${safe}*`,
-      ];
+      const tokens = q.split(" ").filter(Boolean).slice(0, 4);
+      const filters = [];
 
-      if (q.includes("@") && ctx.role === "admin") {
-        filters.push(`cliente_email.ilike.*${safe}*`);
-        const serviceRoleKey = getEnv("SUPABASE_SERVICE_ROLE_KEY");
-        if (serviceRoleKey) {
-          const profRes = await fetch(
-            `${supabaseUrl}/rest/v1/profiles?email=ilike.*${encodeURIComponent(safe)}*&select=id`,
-            {
-              headers: {
-                apikey: serviceRoleKey,
-                Authorization: `Bearer ${serviceRoleKey}`,
-              },
-            },
-          );
-          const profs = profRes.ok ? await profRes.json().catch(() => []) : [];
-          const validIds = profs
-            .map((p) => p.id)
-            .filter((id) => UUID_REGEX.test(id));
-          if (validIds.length > 0) {
-            filters.push(`user_id.in.(${validIds.join(",")})`);
-          }
+      for (const token of tokens) {
+        filters.push(
+          `folio.ilike.*${token}*`,
+          `cliente_nombre.ilike.*${token}*`,
+          `vehiculo.ilike.*${token}*`,
+        );
+        if (ctx.role === "admin" && (token.includes("@") || rawQ.includes("@"))) {
+          filters.push(`cliente_email.ilike.*${token}*`);
         }
       }
 
-      params.set("or", `(${filters.join(",")})`);
+      if (filters.length > 0) {
+        params.set("or", `(${filters.join(",")})`);
+      }
+    }
+
+    params.set("limit", String(limit + 1));
+    if (offset > 0) {
+      params.set("offset", String(offset));
     }
 
     const res = await fetch(`${supabaseUrl}/rest/v1/ordenes?${params.toString()}`, {
@@ -156,12 +217,26 @@ export default async function handler(request) {
       return jsonResponse({ error: data.message || "Error al buscar órdenes" }, res.status);
     }
 
-    const ordenes = (Array.isArray(data) ? data : []).map((o) => ({
+    const rows = Array.isArray(data) ? data : [];
+    const hasMore = rows.length > limit;
+    const sliced = hasMore ? rows.slice(0, limit) : rows;
+
+    const ordenes = sliced.map((o) => ({
       ...o,
       items: Array.isArray(o.orden_items) ? o.orden_items : [],
     }));
 
-    return jsonResponse({ ordenes, role: ctx.role }, 200);
+    return jsonResponse(
+      {
+        ordenes,
+        role: ctx.role,
+        mode: hasSearch ? "search" : "recent",
+        limit,
+        offset,
+        hasMore,
+      },
+      200,
+    );
   }
 
   if (request.method === "POST") {
@@ -184,7 +259,7 @@ export default async function handler(request) {
     let diagnostico = (payload?.diagnostico || "").trim() || null;
     const citaId = (payload?.cita_id || "").trim() || null;
 
-    if (citaId) {
+    if (citaId && (!targetUserId || !clienteNombre || !vehiculo)) {
       const citaRes = await fetch(
         `${supabaseUrl}/rest/v1/citas?id=eq.${encodeURIComponent(citaId)}&select=id,user_id,cliente_nombre,vehiculo,notas`,
         { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },

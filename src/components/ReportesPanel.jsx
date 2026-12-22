@@ -131,7 +131,7 @@ export default function ReportesPanel({ user }) {
           <h1 className="ui-title">Reportes</h1>
           <p className="ui-subtitle">
             {data?.role === "admin"
-              ? "Resumen global del taller en una sola consulta."
+              ? "Resumen global del taller."
               : "Resumen de tus órdenes y citas."}
           </p>
         </div>
