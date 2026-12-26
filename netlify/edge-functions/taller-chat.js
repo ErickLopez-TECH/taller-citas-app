@@ -1,7 +1,7 @@
 const DELTA_CHAT_URL = "https://deltaia.netlify.app/v1/chat/completions";
 const ALLOWED_MODELS = new Set(["delta-mini", "delta-pro"]);
 const DEFAULT_MSG = "Este módulo está temporalmente inactivo por mantenimiento.";
-const IA_FLAG_CACHE_TTL_MS = 0; // 0 = consulta Supabase en cada petición; sube ej. a 5_000 si quieres caché breve
+const IA_FLAG_CACHE_TTL_MS = 1 * 60 * 60 * 1000; // 0 = consulta Supabase en cada petición; sube ej. a 5_000 si quieres caché breve
 const SYSTEM_PROMPT = [
   "Eres el asistente de TallerNexus. Responde en español, directo, corto (1-3 frases) y sin relleno.",
   "Usa EXCLUSIVAMENTE CACHÉ_ACTUAL. Nunca inventes nombres, horas, montos ni registros.",

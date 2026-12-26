@@ -1,6 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildTallerCacheSnapshot } from "../services/tallerCacheSnapshot";
 
+const POS_STORAGE_KEY = "taller_chat_pos_v1";
+const MARGIN = 12;
+
+function clampPosition(left, top, width = 120, height = 44) {
+  if (typeof window === "undefined") return { left, top };
+  const maxLeft = Math.max(MARGIN, window.innerWidth - width - MARGIN);
+  const maxTop = Math.max(MARGIN, window.innerHeight - height - MARGIN);
+  return {
+    left: Math.min(Math.max(MARGIN, left), maxLeft),
+    top: Math.min(Math.max(MARGIN, top), maxTop),
+  };
+}
+
+function loadSavedPosition() {
+  try {
+    const raw = localStorage.getItem(POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.left === "number" && typeof parsed?.top === "number") {
+      return clampPosition(parsed.left, parsed.top);
+    }
+  } catch {}
+  return null;
+}
+
 export default function TallerChatWidget({
   user,
   iaEnabled = true,
@@ -11,6 +36,9 @@ export default function TallerChatWidget({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [cacheTick, setCacheTick] = useState(0);
+
+  // Posición en viewport guardada en localStorage (null => esquina inferior derecha inicial)
+  const [pos, setPos] = useState(() => loadSavedPosition());
 
   // Estado remoto consultado SOLO al abrir el modal
   const [remoteIa, setRemoteIa] = useState({
@@ -29,6 +57,37 @@ export default function TallerChatWidget({
   ]);
 
   const wrapperRef = useRef(null);
+  const dragStateRef = useRef({
+    active: false,
+    moved: false,
+    pointerId: null,
+    offsetX: 0,
+    offsetY: 0,
+    suppressClick: false,
+  });
+
+  // Mantener posición dentro de la pantalla al redimensionar o abrir/cerrar
+  useEffect(() => {
+    const onResize = () => {
+      setPos((prev) => {
+        if (!prev) return prev;
+        const rect = wrapperRef.current?.getBoundingClientRect();
+        const next = clampPosition(
+          prev.left,
+          prev.top,
+          rect?.width || 120,
+          rect?.height || 44,
+        );
+        try {
+          localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    };
+
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -89,6 +148,84 @@ export default function TallerChatWidget({
       document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [open, iaEnabled, iaMessage]);
+
+  function handlePointerDown(e) {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const rect = wrapperRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      suppressClick: false,
+    };
+
+    // Si aún no había posición guardada, fijamos la actual en píxeles
+    if (!pos) {
+      setPos({ left: rect.left, top: rect.top });
+    }
+
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+
+  function handlePointerMove(e) {
+    const state = dragStateRef.current;
+    if (!state.active || state.pointerId !== e.pointerId) return;
+
+    const rect = wrapperRef.current?.getBoundingClientRect();
+    const width = rect?.width || 120;
+    const height = rect?.height || 44;
+
+    const rawLeft = e.clientX - state.offsetX;
+    const rawTop = e.clientY - state.offsetY;
+    const clamped = clampPosition(rawLeft, rawTop, width, height);
+
+    if (
+      pos &&
+      (Math.abs(clamped.left - pos.left) > 4 || Math.abs(clamped.top - pos.top) > 4)
+    ) {
+      state.moved = true;
+    }
+
+    setPos(clamped);
+  }
+
+  function handlePointerUp(e) {
+    const state = dragStateRef.current;
+    if (!state.active || state.pointerId !== e.pointerId) return;
+
+    state.active = false;
+    state.pointerId = null;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+
+    if (state.moved) {
+      state.suppressClick = true;
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      const currentLeft = rect?.left ?? pos?.left ?? MARGIN;
+      const currentTop = rect?.top ?? pos?.top ?? MARGIN;
+      const clamped = clampPosition(
+        currentLeft,
+        currentTop,
+        rect?.width || 120,
+        rect?.height || 44,
+      );
+      setPos(clamped);
+      try {
+        localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(clamped));
+      } catch {}
+    }
+  }
+
+  function handleToggleClick() {
+    if (dragStateRef.current.suppressClick) {
+      dragStateRef.current.suppressClick = false;
+      return;
+    }
+    setOpen((v) => !v);
+  }
 
   const effectiveIaEnabled = remoteIa.checked ? remoteIa.enabled : iaEnabled;
   const effectiveIaMessage = remoteIa.message || iaMessage;
@@ -182,11 +319,24 @@ export default function TallerChatWidget({
         .map(([k, status]) => (status === "expired" ? `${k} (exp)` : k))
     : [];
 
+  const containerStyle = pos
+    ? {
+        position: "fixed",
+        left: pos.left,
+        top: pos.top,
+        zIndex: 60,
+        touchAction: "none",
+      }
+    : {
+        position: "fixed",
+        right: 16,
+        bottom: 72,
+        zIndex: 60,
+        touchAction: "none",
+      };
+
   return (
-    <div
-      ref={wrapperRef}
-      style={{ position: "fixed", right: 16, bottom: 16, zIndex: 60 }}
-    >
+    <div ref={wrapperRef} style={containerStyle}>
       {open && (
         <div
           className="ui-card"
@@ -330,9 +480,15 @@ export default function TallerChatWidget({
       <button
         type="button"
         className="ui-btn ui-btn-primary"
-        onClick={() => setOpen((v) => !v)}
+        style={{ cursor: "grab", userSelect: "none" }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onClick={handleToggleClick}
+        title="Arrastra para mover o haz clic para abrir"
       >
-        {open ? "Ocultar IA" : "Chat Taller"}
+        {open ? "🤖 Ocultar IA" : "🧠 Chat IA"}
       </button>
     </div>
   );
