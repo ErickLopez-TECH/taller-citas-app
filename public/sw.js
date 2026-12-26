@@ -1,4 +1,4 @@
-const CACHE_NAME = "tallernexus-static-v3";
+const CACHE_NAME = "tallernexus-static-v4";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/favicon.svg",
