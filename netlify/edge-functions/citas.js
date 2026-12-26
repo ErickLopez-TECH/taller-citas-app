@@ -29,6 +29,12 @@ function getEnv(key) {
   );
 }
 
+function getStartOfTodayIso() {
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  return startOfDay.toISOString();
+}
+
 async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
   const token = getCookieValue(request, COOKIE_NAME);
   if (!token) return { error: jsonResponse({ error: "No autenticado" }, 401) };
@@ -68,10 +74,20 @@ export default async function handler(request) {
   const url = new URL(request.url);
 
   if (request.method === "GET") {
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/citas?select=id,user_id,disponibilidad_id,cliente_nombre,vehiculo,fecha_hora,estado,notas,created_at&order=fecha_hora.asc`,
-      { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },
-    );
+    const includePast = url.searchParams.get("include_past") === "true";
+    const params = new URLSearchParams({
+      select:
+        "id,user_id,disponibilidad_id,cliente_nombre,vehiculo,fecha_hora,estado,notas,created_at",
+      order: "fecha_hora.asc",
+    });
+
+    if (!includePast) {
+      params.set("fecha_hora", `gte.${getStartOfTodayIso()}`);
+    }
+
+    const res = await fetch(`${supabaseUrl}/rest/v1/citas?${params.toString()}`, {
+      headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` },
+    });
     const data = await res.json().catch(() => []);
     if (!res.ok) {
       return jsonResponse({ error: data.message || "Error al cargar citas" }, res.status);
@@ -133,6 +149,9 @@ export default async function handler(request) {
       if (!slot || slot.estado !== "abierto") {
         return jsonResponse({ error: "El horario seleccionado no está disponible" }, 409);
       }
+      if (new Date(slot.fecha_hora) <= new Date()) {
+        return jsonResponse({ error: "El horario seleccionado ya venció" }, 409);
+      }
 
       const ocupRes = await fetch(
         `${supabaseUrl}/rest/v1/citas?disponibilidad_id=eq.${encodeURIComponent(disponibilidadId)}&estado=neq.cancelada&select=id`,
@@ -145,7 +164,6 @@ export default async function handler(request) {
       fechaHora = slot.fecha_hora;
     }
 
-    // Cliente: siempre usa su propia sesión (nunca acepta correo/user_id del body)
     let targetUserId = ctx.user.id;
     let resolvedEmail = ctx.email;
 
@@ -202,12 +220,17 @@ export default async function handler(request) {
         ? (payload?.cliente_nombre || "").trim() || ctx.email || "Cliente"
         : (payload?.cliente_nombre || "").trim() || resolvedEmail || "Cliente";
 
+    const fechaParsed = fechaHora ? new Date(fechaHora) : null;
+    if (!fechaParsed || Number.isNaN(fechaParsed.getTime()) || fechaParsed <= new Date()) {
+      return jsonResponse({ error: "La fecha y hora de la cita deben ser futuras" }, 400);
+    }
+
     const row = {
       user_id: targetUserId,
       disponibilidad_id: disponibilidadId || null,
       cliente_nombre: clienteNombre,
       vehiculo: (payload?.vehiculo || "").trim(),
-      fecha_hora: fechaHora,
+      fecha_hora: fechaParsed.toISOString(),
       estado: "programada",
       notas: (payload?.notas || "").trim() || null,
     };

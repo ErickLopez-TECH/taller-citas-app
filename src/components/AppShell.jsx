@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import "../styles/app-shell.css";
-import CambiarPasswordModal from "./CambiarPasswordModal";
+
+const CambiarPasswordModal = lazy(() => import("./CambiarPasswordModal"));
+const TallerChatWidget = lazy(() => import("./TallerChatWidget"));
 
 const MODULES = [
   { id: "citas", label: "Citas" },
@@ -14,6 +16,8 @@ export default function AppShell({
   activeModule,
   onSelectModule,
   onLogout,
+  iaEnabled = true,
+  iaMessage = "Este módulo está temporalmente inactivo por mantenimiento.",
   children,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -94,10 +98,24 @@ export default function AppShell({
         <main className="app-content">{children}</main>
       </div>
 
-      <CambiarPasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-      />
+      {user && (
+        <Suspense fallback={null}>
+          <TallerChatWidget
+            user={user}
+            iaEnabled={iaEnabled}
+            iaMessage={iaMessage}
+          />
+        </Suspense>
+      )}
+
+      {passwordModalOpen && (
+        <Suspense fallback={null}>
+          <CambiarPasswordModal
+            open={passwordModalOpen}
+            onClose={() => setPasswordModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import "../styles/ordenes.css";
-import { abrirComprobanteParaPdf } from "../services/imprimirComprobante";
 import {
   createOrden,
   fetchCitasParaOrden,
   fetchOrdenes,
   updateOrden,
 } from "../services/ordenesApi";
+import { writeTallerCache } from "../services/tallerCacheSnapshot";
 
 const ESTADOS = [
   "abierta",
@@ -50,7 +50,7 @@ function buildWhatsAppUrl(orden) {
   return `${base}?text=${encodeURIComponent(msg)}`;
 }
 
-export default function OrdenesPanel({ onInvalidateCache }) {
+export default function OrdenesPanel({ user = null, onInvalidateCache }) {
   const [ordenes, setOrdenes] = useState([]);
   const [role, setRole] = useState("cliente");
   const [search, setSearch] = useState("");
@@ -65,8 +65,6 @@ export default function OrdenesPanel({ onInvalidateCache }) {
   const [citas, setCitas] = useState([]);
   const [loadingCitas, setLoadingCitas] = useState(false);
   const [citaFiltro, setCitaFiltro] = useState("");
-
-  const mountedRef = useRef(false);
 
   const [form, setForm] = useState({
     cita_id: "",
@@ -107,28 +105,35 @@ export default function OrdenesPanel({ onInvalidateCache }) {
     };
   }, [items, form.impuesto]);
 
-  const loadOrdenes = useCallback(async (qVal = "", estVal = "") => {
-    const qClean = String(qVal || "").trim();
-    const estClean = String(estVal || "").trim();
-    const hasFilter = Boolean(qClean || estClean);
-    const limit = hasFilter ? 20 : 10;
+  const loadOrdenes = useCallback(
+    async (qVal = "", estVal = "", isCancelled = () => false) => {
+      const qClean = String(qVal || "").trim();
+      const estClean = String(estVal || "").trim();
+      const hasFilter = Boolean(qClean || estClean);
+      const limit = hasFilter ? 20 : 10;
 
-    setLoading(true);
-    setError("");
-    try {
-      const data = await fetchOrdenes({
-        q: qClean,
-        estado: estClean,
-        limit,
-      });
-      setOrdenes(data.ordenes || []);
-      setRole(data.role || "cliente");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setLoading(true);
+      setError("");
+      try {
+        const data = await fetchOrdenes({
+          q: qClean,
+          estado: estClean,
+          limit,
+        });
+        if (isCancelled()) return;
+        const lista = data.ordenes || [];
+        setOrdenes(lista);
+        setRole(data.role || "cliente");
+        writeTallerCache("taller_cache_ordenes", lista, user);
+      } catch (e) {
+        if (isCancelled()) return;
+        setError(e.message);
+      } finally {
+        if (!isCancelled()) setLoading(false);
+      }
+    },
+    [user],
+  );
 
   async function openCreateForm() {
     const next = !showCreate;
@@ -177,13 +182,19 @@ export default function OrdenesPanel({ onInvalidateCache }) {
   }, [citas, citaFiltro]);
 
   useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      loadOrdenes(search, estadoFiltro);
-      return;
-    }
-    loadOrdenes(search, estadoFiltro);
+    let cancelled = false;
+    loadOrdenes(search, estadoFiltro, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [estadoFiltro, loadOrdenes]);
+
+  async function handleAbrirPdf(orden) {
+    const { abrirComprobanteParaPdf } = await import(
+      "../services/imprimirComprobante"
+    );
+    abrirComprobanteParaPdf(orden);
+  }
 
   function updateItem(idx, patch) {
     setItems((prev) =>
@@ -230,7 +241,11 @@ export default function OrdenesPanel({ onInvalidateCache }) {
         items: cleanItems,
       });
       const ordenCompleta = { ...created, items: created.items || cleanItems };
-      setOrdenes((prev) => [ordenCompleta, ...prev].slice(0, 20));
+      setOrdenes((prev) => {
+        const next = [ordenCompleta, ...prev].slice(0, 20);
+        writeTallerCache("taller_cache_ordenes", next, user);
+        return next;
+      });
       setShowCreate(false);
       onInvalidateCache?.();
       setSelectedOrden(ordenCompleta);
@@ -248,9 +263,13 @@ export default function OrdenesPanel({ onInvalidateCache }) {
     try {
       const updated = await updateOrden({ id: ordenId, ...patch });
       onInvalidateCache?.();
-      setOrdenes((prev) =>
-        prev.map((o) => (o.id === ordenId ? { ...o, ...updated } : o)),
-      );
+      setOrdenes((prev) => {
+        const next = prev.map((o) =>
+          o.id === ordenId ? { ...o, ...updated } : o,
+        );
+        writeTallerCache("taller_cache_ordenes", next, user);
+        return next;
+      });
       if (selectedOrden?.id === ordenId) {
         setSelectedOrden((prev) => ({ ...prev, ...updated }));
       }
@@ -267,8 +286,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
         <div>
           <h1 className="ui-title">Órdenes de servicio</h1>
           <p className="ui-subtitle">
-            Comprobante vinculado a citas, listo para PDF y
-            WhatsApp.
+            Comprobante vinculado a citas, listo para PDF y WhatsApp.
           </p>
         </div>
         {role === "admin" && (
@@ -669,7 +687,7 @@ export default function OrdenesPanel({ onInvalidateCache }) {
                 <button
                   type="button"
                   className="ui-btn"
-                  onClick={() => abrirComprobanteParaPdf(selectedOrden)}
+                  onClick={() => handleAbrirPdf(selectedOrden)}
                 >
                   Guardar / Imprimir PDF
                 </button>

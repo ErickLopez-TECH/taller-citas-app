@@ -1,12 +1,49 @@
-import { useEffect, useState } from "react";
-import LoginForm from "./components/LoginForm";
-import AppShell from "./components/AppShell";
-import CitasPanel from "./components/CitasPanel";
-import ClientesPanel from "./components/ClientesPanel";
-import OrdenesPanel from "./components/OrdenesPanel";
-import ReportesPanel from "./components/ReportesPanel";
+import { lazy, Suspense, useEffect, useState } from "react";
+
+const AppShell = lazy(() => import("./components/AppShell"));
+const LoginForm = lazy(() => import("./components/LoginForm"));
+const CitasPanel = lazy(() => import("./components/CitasPanel"));
+const ClientesPanel = lazy(() => import("./components/ClientesPanel"));
+const OrdenesPanel = lazy(() => import("./components/OrdenesPanel"));
+const ReportesPanel = lazy(() => import("./components/ReportesPanel"));
 
 const ADMIN_ONLY_MODULES = new Set(["clientes", "reportes"]);
+
+let inFlightSessionCheck = null;
+
+function fetchCurrentSession() {
+  if (inFlightSessionCheck) return inFlightSessionCheck;
+
+  inFlightSessionCheck = (async () => {
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "include" });
+      if (!res.ok) return null;
+      return await res.json().catch(() => null);
+    } catch {
+      return null;
+    } finally {
+      inFlightSessionCheck = null;
+    }
+  })();
+
+  return inFlightSessionCheck;
+}
+
+async function clearOrdenesMemoryCache() {
+  try {
+    const mod = await import("./services/ordenesApi");
+    mod.clearOrdenesCache?.();
+    mod.clearCitasCache?.();
+  } catch {}
+}
+
+function ModuleFallback({ label = "módulo" }) {
+  return (
+    <section className="ui-card" style={{ maxWidth: "100%" }}>
+      <p className="ui-subtitle">Cargando {label}...</p>
+    </section>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -15,8 +52,8 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
+
+    fetchCurrentSession()
       .then((data) => {
         if (active && data?.user) {
           setUser({
@@ -25,7 +62,6 @@ export default function App() {
           });
         }
       })
-      .catch(() => {})
       .finally(() => {
         if (active) setCheckingSession(false);
       });
@@ -40,12 +76,14 @@ export default function App() {
     !isAdmin && ADMIN_ONLY_MODULES.has(activeModule) ? "citas" : activeModule;
 
   function invalidateTallerCache(userId = user?.id) {
+    void clearOrdenesMemoryCache();
     if (!userId) return;
+
     try {
       sessionStorage.removeItem(`taller_citas_${userId}`);
+      sessionStorage.removeItem(`taller_citas_v2_${userId}`);
       sessionStorage.removeItem(`taller_clientes_${userId}`);
       sessionStorage.removeItem(`taller_ordenes_${userId}`);
-      // AGREGADO: limpia también la caché de Reportes con TTL del usuario
       Object.keys(sessionStorage).forEach((key) => {
         if (key.startsWith(`taller_reportes_v1_${userId}_`)) {
           sessionStorage.removeItem(key);
@@ -73,38 +111,63 @@ export default function App() {
   }
 
   if (!user) {
-    return <LoginForm onLogin={setUser} />;
+    return (
+      <Suspense
+        fallback={
+          <main className="ui-shell">
+            <p className="ui-subtitle">Cargando acceso...</p>
+          </main>
+        }
+      >
+        <LoginForm onLogin={setUser} />
+      </Suspense>
+    );
   }
 
   return (
-    <AppShell
-      user={user}
-      activeModule={effectiveModule}
-      onSelectModule={setActiveModule}
-      onLogout={handleLogout}
+    <Suspense
+      fallback={
+        <main className="ui-shell">
+          <p className="ui-subtitle">Cargando taller...</p>
+        </main>
+      }
     >
-      {effectiveModule === "citas" ? (
-        <CitasPanel user={user} />
-      ) : effectiveModule === "clientes" ? (
-        <ClientesPanel user={user} />
-      ) : effectiveModule === "ordenes" ? (
-        <OrdenesPanel
-          user={user}
-          onInvalidateCache={() => invalidateTallerCache(user.id)}
-        />
-      ) : effectiveModule === "reportes" ? (
-        // AGREGADO: renderiza el panel de Reportes cuando el módulo activo es "reportes"
-        <ReportesPanel user={user} />
-      ) : (
-        <section className="ui-card" style={{ maxWidth: "100%" }}>
-          <h1 className="ui-title" style={{ textTransform: "capitalize" }}>
-            {effectiveModule}
-          </h1>
-          <p className="ui-subtitle">
-            Módulo administrativo listo para conectar con Supabase.
-          </p>
-        </section>
-      )}
-    </AppShell>
+      <AppShell
+        user={user}
+        activeModule={effectiveModule}
+        onSelectModule={setActiveModule}
+        onLogout={handleLogout}
+      >
+        {effectiveModule === "citas" ? (
+          <Suspense fallback={<ModuleFallback label="citas" />}>
+            <CitasPanel user={user} />
+          </Suspense>
+        ) : effectiveModule === "clientes" ? (
+          <Suspense fallback={<ModuleFallback label="clientes" />}>
+            <ClientesPanel user={user} />
+          </Suspense>
+        ) : effectiveModule === "ordenes" ? (
+          <Suspense fallback={<ModuleFallback label="órdenes" />}>
+            <OrdenesPanel
+              user={user}
+              onInvalidateCache={() => invalidateTallerCache(user.id)}
+            />
+          </Suspense>
+        ) : effectiveModule === "reportes" ? (
+          <Suspense fallback={<ModuleFallback label="reportes" />}>
+            <ReportesPanel user={user} />
+          </Suspense>
+        ) : (
+          <section className="ui-card" style={{ maxWidth: "100%" }}>
+            <h1 className="ui-title" style={{ textTransform: "capitalize" }}>
+              {effectiveModule}
+            </h1>
+            <p className="ui-subtitle">
+              Módulo administrativo listo para conectar con Supabase.
+            </p>
+          </section>
+        )}
+      </AppShell>
+    </Suspense>
   );
 }

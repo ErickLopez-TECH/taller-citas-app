@@ -99,7 +99,9 @@ export default function ReportesPanel({ user }) {
           setError("Error de red al cargar el reporte");
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     },
     [cacheKey, desde, hasta],
@@ -136,34 +138,94 @@ export default function ReportesPanel({ user }) {
           </p>
         </div>
 
-        <div className="rep-filters">
-          <input
-            className="ui-input"
-            type="date"
-            value={desde}
-            onChange={(e) => setDesde(e.target.value)}
-          />
-          <input
-            className="ui-input"
-            type="date"
-            value={hasta}
-            onChange={(e) => setHasta(e.target.value)}
-          />
-          <button
-            type="button"
-            className="ui-btn ui-btn-ghost"
-            onClick={() => loadReport({ force: true })}
+        <div
+          className="rep-filters"
+          style={{ display: "grid", gap: 8, justifyItems: "end" }}
+        >
+          <span
+            className="ui-subtitle"
+            style={{
+              margin: 0,
+              fontSize: 12,
+              fontWeight: 600,
+              letterSpacing: "0.03em",
+              textTransform: "uppercase",
+            }}
           >
-            Actualizar
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn-primary"
-            disabled={topItems.length === 0}
-            onClick={() => downloadTopItemsCsv(topItems, desde, hasta)}
+            Rango de fechas
+          </span>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+            }}
           >
-            Exportar CSV
-          </button>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+              }}
+            >
+              <span className="ui-subtitle" style={{ margin: 0 }}>
+                Desde
+              </span>
+              <input
+                className="ui-input"
+                type="date"
+                value={desde}
+                max={hasta || undefined}
+                onChange={(e) => setDesde(e.target.value)}
+              />
+            </label>
+
+            <span className="ui-subtitle" style={{ margin: 0 }}>
+              —
+            </span>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+              }}
+            >
+              <span className="ui-subtitle" style={{ margin: 0 }}>
+                Hasta
+              </span>
+              <input
+                className="ui-input"
+                type="date"
+                value={hasta}
+                min={desde || undefined}
+                onChange={(e) => setHasta(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="ui-btn ui-btn-ghost"
+              onClick={() => loadReport({ force: true })}
+            >
+              Actualizar
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn-primary"
+              disabled={topItems.length === 0}
+              onClick={() => downloadTopItemsCsv(topItems, desde, hasta)}
+            >
+              Exportar CSV
+            </button>
+          </div>
         </div>
       </div>
 

@@ -2,6 +2,17 @@
   command = "npm run build"
   publish = "dist"
 
+[functions]
+  # Opcional si usas Netlify Functions clásicas
+
+[[edge_functions]]
+  path = "/api/otp/request"
+  function = "otp-request"
+
+[[edge_functions]]
+  path = "/api/otp/verify"
+  function = "otp-verify"
+
 [[edge_functions]]
   path = "/api/auth/password"
   function = "password"
@@ -9,6 +20,10 @@
 [[edge_functions]]
   path = "/api/auth/*"
   function = "auth"
+
+[[edge_functions]]
+  path = "/api/taller-chat"
+  function = "taller-chat"
 
 [[redirects]]
   from = "/*"

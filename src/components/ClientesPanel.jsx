@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { writeTallerCache } from "../services/tallerCacheSnapshot";
 
 const TTL_MS = 3 * 60 * 1000;
 const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
@@ -20,8 +21,9 @@ export default function ClientesPanel({ user }) {
       try {
         sessionStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), items }));
       } catch {}
+      writeTallerCache("taller_cache_clientes", items, user);
     },
-    [cacheKey],
+    [cacheKey, user],
   );
 
   const loadClientes = useCallback(
@@ -36,6 +38,7 @@ export default function ClientesPanel({ user }) {
             const parsed = JSON.parse(raw);
             if (Date.now() - parsed.savedAt < TTL_MS && Array.isArray(parsed.items)) {
               setClientes(parsed.items);
+              writeTallerCache("taller_cache_clientes", parsed.items, user);
               setLoading(false);
               return;
             }
@@ -60,7 +63,7 @@ export default function ClientesPanel({ user }) {
         setLoading(false);
       }
     },
-    [cacheKey, isAdmin, writeCache],
+    [cacheKey, isAdmin, user, writeCache],
   );
 
   useEffect(() => {

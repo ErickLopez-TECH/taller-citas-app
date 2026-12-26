@@ -1,4 +1,6 @@
 const COOKIE_NAME = "taller_sb_access";
+const DEFAULT_IA_MESSAGE =
+  "Este módulo está temporalmente inactivo por mantenimiento.";
 
 function jsonResponse(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
@@ -46,6 +48,37 @@ async function resolveRole(supabaseUrl, supabaseAnonKey, token, userId) {
   if (!res.ok) return "cliente";
   const rows = await res.json().catch(() => []);
   return rows[0]?.role === "admin" ? "admin" : "cliente";
+}
+
+async function resolveIaModuleConfig(supabaseUrl, supabaseAnonKey, token) {
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/modulos_config?module_key=eq.ia&select=enabled,mensaje&limit=1`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+    if (!res.ok) {
+      return { iaEnabled: true, iaMessage: DEFAULT_IA_MESSAGE };
+    }
+    const rows = await res.json().catch(() => []);
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) {
+      return { iaEnabled: true, iaMessage: DEFAULT_IA_MESSAGE };
+    }
+    return {
+      iaEnabled: Boolean(row.enabled),
+      iaMessage:
+        typeof row.mensaje === "string" && row.mensaje.trim()
+          ? row.mensaje.trim()
+          : DEFAULT_IA_MESSAGE,
+    };
+  } catch {
+    return { iaEnabled: true, iaMessage: DEFAULT_IA_MESSAGE };
+  }
 }
 
 export default async function handler(request) {
@@ -127,9 +160,19 @@ export default async function handler(request) {
     }
 
     const user = await res.json();
-    const role = await resolveRole(supabaseUrl, supabaseAnonKey, token, user.id);
+    const [role, iaConfig] = await Promise.all([
+      resolveRole(supabaseUrl, supabaseAnonKey, token, user.id),
+      resolveIaModuleConfig(supabaseUrl, supabaseAnonKey, token),
+    ]);
 
-    return jsonResponse({ user: { ...user, role } }, 200);
+    return jsonResponse(
+      {
+        user: { ...user, role },
+        iaEnabled: iaConfig.iaEnabled,
+        iaMessage: iaConfig.iaMessage,
+      },
+      200,
+    );
   }
 
   if (url.pathname.endsWith("/logout") && request.method === "POST") {

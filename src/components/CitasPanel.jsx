@@ -1,11 +1,71 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { writeTallerCache } from "../services/tallerCacheSnapshot";
 
 const TTL_MS = 3 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
+// Deduplicación en vuelo compartida por clave de sesión/usuario
+const inFlightReads = new Map();
+
+const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+function toDateKey(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function getLoadLevel(count) {
+  if (count <= 0) {
+    return {
+      label: "Sin citas",
+      bg: "transparent",
+      border: "var(--border-soft)",
+      badgeBg: "transparent",
+      badgeColor: "inherit",
+    };
+  }
+  if (count <= 2) {
+    return {
+      label: "1–2 (Verde)",
+      bg: "rgba(16, 185, 129, 0.12)",
+      border: "#10b981",
+      badgeBg: "#10b981",
+      badgeColor: "#ffffff",
+    };
+  }
+  if (count <= 4) {
+    return {
+      label: "3–4 (Amarillo)",
+      bg: "rgba(245, 158, 11, 0.14)",
+      border: "#f59e0b",
+      badgeBg: "#f59e0b",
+      badgeColor: "#111827",
+    };
+  }
+  return {
+    label: "5+ (Rojo)",
+    bg: "rgba(239, 68, 68, 0.14)",
+    border: "#ef4444",
+    badgeBg: "#ef4444",
+    badgeColor: "#ffffff",
+  };
+}
+
 export default function CitasPanel({ user }) {
   const isAdmin = user?.role === "admin";
-  const cacheKey = `taller_citas_v2_${user?.id || "anon"}`;
+  const userId = user?.id || "anon";
+  const cacheKey = `taller_citas_v2_${userId}`;
+
+  const [activeTab, setActiveTab] = useState("lista"); // "lista" | "calendario"
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [selectedDayKey, setSelectedDayKey] = useState(() => toDateKey(new Date()));
 
   const [citas, setCitas] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -16,6 +76,8 @@ export default function CitasPanel({ user }) {
   const [error, setError] = useState("");
   const [showSlotForm, setShowSlotForm] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
+
+  const initKeyRef = useRef("");
 
   const [slotForm, setSlotForm] = useState({
     fecha_hora: "",
@@ -36,82 +98,125 @@ export default function CitasPanel({ user }) {
       try {
         sessionStorage.setItem(
           cacheKey,
-          JSON.stringify({ savedAt: Date.now(), citas: nextCitas, slots: nextSlots }),
+          JSON.stringify({
+            savedAt: Date.now(),
+            citas: nextCitas,
+            slots: nextSlots,
+          }),
         );
       } catch {}
+      writeTallerCache(
+        "taller_cache_citas",
+        { citas: nextCitas, slots: nextSlots },
+        user,
+      );
     },
-    [cacheKey],
+    [cacheKey, user],
   );
+
+  const readValidCache = useCallback(() => {
+    try {
+      const raw = sessionStorage.getItem(cacheKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (
+        Date.now() - parsed.savedAt < TTL_MS &&
+        Array.isArray(parsed.citas) &&
+        Array.isArray(parsed.slots)
+      ) {
+        return { citas: parsed.citas, slots: parsed.slots };
+      }
+    } catch {}
+    return null;
+  }, [cacheKey]);
 
   const loadData = useCallback(
     async ({ force = false } = {}) => {
       setError("");
+
       if (!force) {
-        try {
-          const raw = sessionStorage.getItem(cacheKey);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (
-              Date.now() - parsed.savedAt < TTL_MS &&
-              Array.isArray(parsed.citas) &&
-              Array.isArray(parsed.slots)
-            ) {
-              setCitas(parsed.citas);
-              setSlots(parsed.slots);
-              setLoading(false);
-              return;
-            }
-          }
-        } catch {}
+        const cached = readValidCache();
+        if (cached) {
+          setCitas(cached.citas);
+          setSlots(cached.slots);
+          writeTallerCache(
+            "taller_cache_citas",
+            { citas: cached.citas, slots: cached.slots },
+            user,
+          );
+          setLoading(false);
+          return;
+        }
       }
 
       setLoading(true);
       try {
-        const [citasRes, dispRes] = await Promise.all([
-          fetch("/api/citas", { credentials: "include" }),
-          fetch("/api/disponibilidad", { credentials: "include" }),
-        ]);
+        let promise = inFlightReads.get(cacheKey);
+        if (!promise || force) {
+          promise = (async () => {
+            const [citasRes, dispRes] = await Promise.all([
+              fetch("/api/citas", { credentials: "include" }),
+              fetch("/api/disponibilidad", { credentials: "include" }),
+            ]);
 
-        const citasData = await citasRes.json().catch(() => ({}));
-        const dispData = await dispRes.json().catch(() => ({}));
+            const citasData = await citasRes.json().catch(() => ({}));
+            const dispData = await dispRes.json().catch(() => ({}));
 
-        if (!citasRes.ok) {
-          setError(citasData.error || "No se pudieron cargar las citas");
-          return;
+            if (!citasRes.ok) {
+              throw new Error(citasData.error || "No se pudieron cargar las citas");
+            }
+            if (!dispRes.ok) {
+              throw new Error(
+                dispData.error || "No se pudo cargar la disponibilidad",
+              );
+            }
+
+            return {
+              citas: Array.isArray(citasData.citas) ? citasData.citas : [],
+              slots: Array.isArray(dispData.slots) ? dispData.slots : [],
+            };
+          })().finally(() => {
+            if (inFlightReads.get(cacheKey) === promise) {
+              inFlightReads.delete(cacheKey);
+            }
+          });
+
+          inFlightReads.set(cacheKey, promise);
         }
-        if (!dispRes.ok) {
-          setError(dispData.error || "No se pudo cargar la disponibilidad");
-          return;
-        }
 
-        const nextCitas = Array.isArray(citasData.citas) ? citasData.citas : [];
-        const nextSlots = Array.isArray(dispData.slots) ? dispData.slots : [];
+        const { citas: nextCitas, slots: nextSlots } = await promise;
         setCitas(nextCitas);
         setSlots(nextSlots);
         writeCache(nextCitas, nextSlots);
-      } catch {
-        setError("Error de red al cargar datos");
+      } catch (e) {
+        setError(e?.message || "Error de red al cargar datos");
       } finally {
         setLoading(false);
       }
     },
-    [cacheKey, writeCache],
+    [cacheKey, readValidCache, user, writeCache],
   );
 
   useEffect(() => {
+    if (initKeyRef.current === cacheKey) return;
+    initKeyRef.current = cacheKey;
     loadData({ force: false });
-  }, [loadData]);
+  }, [cacheKey, loadData]);
 
   useEffect(() => {
     if (!isAdmin || !showAssignModal || clientesList.length > 0) return;
+    let active = true;
     fetch("/api/clientes", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.clientes)) {
+        if (active && Array.isArray(data?.clientes)) {
           setClientesList(data.clientes);
         }
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [isAdmin, showAssignModal, clientesList.length]);
 
   const cooldownInfo = useMemo(() => {
@@ -133,6 +238,77 @@ export default function CitasPanel({ user }) {
     [slots],
   );
 
+  const citasByDay = useMemo(() => {
+    const map = new Map();
+    for (const c of citas) {
+      if (c.estado === "cancelada") continue;
+      const key = toDateKey(c.fecha_hora);
+      if (!key) continue;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(c);
+    }
+    return map;
+  }, [citas]);
+
+  const slotsByDay = useMemo(() => {
+    const map = new Map();
+    for (const s of slots) {
+      const key = toDateKey(s.fecha_hora);
+      if (!key) continue;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(s);
+    }
+    return map;
+  }, [slots]);
+
+  const calendarCells = useMemo(() => {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) {
+      cells.push({ empty: true, key: `empty-${i}` });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const d = new Date(year, month, day);
+      const key = toDateKey(d);
+      const dayCitas = citasByDay.get(key) || [];
+      const daySlots = slotsByDay.get(key) || [];
+      const openSlots = daySlots.filter(
+        (s) => (s.estado ?? "abierto") === "abierto" && Number(s.disponibles) > 0,
+      );
+      const openCuposSum = openSlots.reduce(
+        (acc, s) => acc + Number(s.disponibles || 0),
+        0,
+      );
+      const count = dayCitas.length + openCuposSum;
+
+      cells.push({
+        empty: false,
+        key,
+        day,
+        count,
+        openSlotsCount: openSlots.length,
+        openCuposSum,
+        citas: dayCitas,
+        slots: daySlots,
+      });
+    }
+    return cells;
+  }, [currentMonth, citasByDay, slotsByDay]);
+
+  const selectedDayCitas = useMemo(
+    () => citasByDay.get(selectedDayKey) || [],
+    [citasByDay, selectedDayKey],
+  );
+
+  const selectedDaySlots = useMemo(
+    () => slotsByDay.get(selectedDayKey) || [],
+    [slotsByDay, selectedDayKey],
+  );
+
   const clientesFiltrados = useMemo(() => {
     const q = citaForm.cliente_email.trim().toLowerCase();
     if (!q) return [];
@@ -145,9 +321,42 @@ export default function CitasPanel({ user }) {
       .slice(0, 6);
   }, [clientesList, citaForm.cliente_email]);
 
+  function handleSelectCalendarDay(cell) {
+    if (cell.empty) return;
+    setSelectedDayKey(cell.key);
+    setError("");
+
+    const firstOpenSlot = cell.slots.find(
+      (s) => (s.estado ?? "abierto") === "abierto" && Number(s.disponibles) > 0,
+    );
+
+    if (cell.citas.length > 0 || firstOpenSlot) {
+      setCitaForm((prev) => ({
+        ...prev,
+        disponibilidad_id: firstOpenSlot?.id || prev.disponibilidad_id || "",
+      }));
+      if (isAdmin) {
+        setShowAssignModal(true);
+      }
+    }
+  }
+
+  function handleTakeSlot(slot) {
+    setError("");
+    setCitaForm((prev) => ({
+      ...prev,
+      disponibilidad_id: slot.id,
+    }));
+    if (isAdmin) {
+      setShowAssignModal(true);
+    } else {
+      setActiveTab("lista");
+    }
+  }
+
   async function handleCreateSlot(e) {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || saving) return;
     setError("");
     setSaving(true);
     try {
@@ -182,7 +391,7 @@ export default function CitasPanel({ user }) {
 
   async function handleCreateCita(e) {
     e.preventDefault();
-    if (!isAdmin && cooldownInfo.blocked) return;
+    if (saving || (!isAdmin && cooldownInfo.blocked)) return;
     setError("");
     setSaving(true);
 
@@ -196,7 +405,8 @@ export default function CitasPanel({ user }) {
         }
       : {
           disponibilidad_id: citaForm.disponibilidad_id,
-          cliente_nombre: citaForm.cliente_nombre.trim() || user?.email || "Cliente",
+          cliente_nombre:
+            citaForm.cliente_nombre.trim() || user?.email || "Cliente",
           vehiculo: citaForm.vehiculo.trim(),
           notas: citaForm.notas.trim(),
         };
@@ -243,7 +453,7 @@ export default function CitasPanel({ user }) {
   }
 
   async function handleEstadoChange(id, estado) {
-    if (!isAdmin) return;
+    if (!isAdmin || busyId) return;
     setError("");
     setBusyId(id);
     try {
@@ -269,7 +479,7 @@ export default function CitasPanel({ user }) {
   }
 
   async function handleDelete(id) {
-    if (!isAdmin) return;
+    if (!isAdmin || busyId) return;
     setError("");
     setBusyId(id);
     try {
@@ -289,6 +499,11 @@ export default function CitasPanel({ user }) {
       setBusyId("");
     }
   }
+
+  const monthTitle = currentMonth.toLocaleDateString("es-CR", {
+    month: "long",
+    year: "numeric",
+  });
 
   return (
     <section className="ui-card" style={{ maxWidth: "100%" }}>
@@ -337,6 +552,39 @@ export default function CitasPanel({ user }) {
         </div>
       </div>
 
+      {/* Pestañas superiores */}
+      <div
+        role="tablist"
+        aria-label="Vista de citas"
+        style={{
+          display: "flex",
+          gap: 8,
+          borderBottom: "1px solid var(--border-soft)",
+          paddingBottom: 10,
+          marginTop: 12,
+          marginBottom: 14,
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "lista"}
+          className={`ui-btn ${activeTab === "lista" ? "ui-btn-primary" : "ui-btn-ghost"}`}
+          onClick={() => setActiveTab("lista")}
+        >
+          Lista ({citas.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "calendario"}
+          className={`ui-btn ${activeTab === "calendario" ? "ui-btn-primary" : "ui-btn-ghost"}`}
+          onClick={() => setActiveTab("calendario")}
+        >
+          Calendario
+        </button>
+      </div>
+
       {error && (
         <div className="ui-alert-error" role="alert">
           {error}
@@ -344,7 +592,7 @@ export default function CitasPanel({ user }) {
       )}
 
       {isAdmin && showSlotForm && (
-        <form onSubmit={handleCreateSlot} style={{ display: "grid", gap: 12 }}>
+        <form onSubmit={handleCreateSlot} style={{ display: "grid", gap: 12, marginBottom: 16 }}>
           <label className="ui-field">
             <span>Fecha y hora disponible</span>
             <input
@@ -376,14 +624,14 @@ export default function CitasPanel({ user }) {
         </form>
       )}
 
-      {!isAdmin && (
+      {!isAdmin && activeTab === "lista" && (
         cooldownInfo.blocked ? (
           <div className="ui-alert-error">
             Ya tienes una cita reciente. Podrás agendar otra 1 hora después de tu última cita
             ({cooldownInfo.unlockAt?.toLocaleTimeString()}).
           </div>
         ) : (
-          <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12 }}>
+          <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12, marginBottom: 16 }}>
             <p className="ui-subtitle" style={{ margin: 0 }}>
               Se asociará a tu sesión: <strong>{user?.email}</strong>
             </p>
@@ -601,6 +849,287 @@ export default function CitasPanel({ user }) {
 
       {loading ? (
         <p className="ui-subtitle">Cargando citas...</p>
+      ) : activeTab === "calendario" ? (
+        <div style={{ display: "grid", gap: 14 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <strong style={{ textTransform: "capitalize", fontSize: 16 }}>
+              {monthTitle}
+            </strong>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() =>
+                  setCurrentMonth(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1),
+                  )
+                }
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() => {
+                  const now = new Date();
+                  setCurrentMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                  setSelectedDayKey(toDateKey(now));
+                }}
+              >
+                Hoy
+              </button>
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() =>
+                  setCurrentMonth(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1),
+                  )
+                }
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+              gap: 6,
+            }}
+          >
+            {WEEKDAYS.map((w) => (
+              <div
+                key={w}
+                style={{
+                  textAlign: "center",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: "4px 0",
+                  opacity: 0.75,
+                }}
+              >
+                {w}
+              </div>
+            ))}
+
+            {calendarCells.map((cell) => {
+              if (cell.empty) {
+                return <div key={cell.key} style={{ minHeight: 74 }} />;
+              }
+              const level = getLoadLevel(cell.count);
+              const isSelected = cell.key === selectedDayKey;
+
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => handleSelectCalendarDay(cell)}
+                  style={{
+                    minHeight: 74,
+                    padding: 8,
+                    borderRadius: 10,
+                    border:
+                      cell.count > 0
+                        ? `2px solid ${level.border}`
+                        : "1px solid var(--border-soft)",
+                    boxShadow: isSelected
+                      ? "0 0 0 2px rgba(15, 118, 110, 0.35)"
+                      : "none",
+                    background: level.bg,
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    alignItems: "stretch",
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>
+                      {cell.day}
+                    </span>
+                    {cell.count > 0 && (
+                      <span
+                        style={{
+                          minWidth: 20,
+                          height: 20,
+                          padding: "0 6px",
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          background: level.badgeBg,
+                          color: level.badgeColor,
+                        }}
+                      >
+                        {cell.count}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: 11, opacity: 0.85 }}>
+                    {cell.openSlotsCount > 0
+                      ? `${cell.openCuposSum} cupo(s)`
+                      : cell.citas.length > 0
+                        ? `${cell.citas.length} cita(s)`
+                        : ""}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Indicador / leyenda inferior */}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 12,
+              alignItems: "center",
+              padding: "10px 12px",
+              borderRadius: 10,
+              border: "1px solid var(--border-soft)",
+              fontSize: 12,
+            }}
+          >
+            <strong>Indicador de citas:</strong>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 999,
+                  background: "#10b981",
+                  display: "inline-block",
+                }}
+              />
+              1–2 citas (Verde)
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 999,
+                  background: "#f59e0b",
+                  display: "inline-block",
+                }}
+              />
+              3–4 citas (Amarillo)
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 999,
+                  background: "#ef4444",
+                  display: "inline-block",
+                }}
+              />
+              5+ citas (Rojo)
+            </span>
+          </div>
+
+          {/* Detalle del día seleccionado */}
+          <div
+            style={{
+              border: "1px solid var(--border-soft)",
+              borderRadius: 10,
+              padding: 12,
+              display: "grid",
+              gap: 8,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              <strong>Día seleccionado: {selectedDayKey}</strong>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary"
+                  onClick={() => setShowAssignModal(true)}
+                >
+                  Agendar cita a alguien
+                </button>
+              )}
+            </div>
+
+            {selectedDayCitas.length === 0 ? (
+              <p className="ui-subtitle" style={{ margin: 0 }}>
+                Sin citas programadas este día.
+              </p>
+            ) : (
+              <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+                {selectedDayCitas.map((c) => (
+                  <li key={c.id} style={{ fontSize: 13 }}>
+                    <strong>{c.cliente_nombre}</strong> · {c.vehiculo} ·{" "}
+                    {new Date(c.fecha_hora).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    ({c.estado})
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {selectedDaySlots.length > 0 && (
+              <div style={{ display: "grid", gap: 6, marginTop: 4 }}>
+                <strong style={{ fontSize: 13 }}>
+                  Horarios creados por el admin para tomar:
+                </strong>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {selectedDaySlots.map((s) => {
+                    const libre =
+                      (s.estado ?? "abierto") === "abierto" &&
+                      Number(s.disponibles) > 0;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="ui-btn ui-btn-ghost"
+                        disabled={!libre}
+                        onClick={() => handleTakeSlot(s)}
+                      >
+                        {new Date(s.fecha_hora).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        · {libre ? `${s.disponibles} cupo(s) (Tomar)` : "Lleno"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       ) : citas.length === 0 ? (
         <p className="ui-subtitle">No hay citas registradas.</p>
       ) : (

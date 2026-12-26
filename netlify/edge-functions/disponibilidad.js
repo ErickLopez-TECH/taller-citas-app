@@ -48,9 +48,10 @@ export default async function handler(request) {
   if (ctx.error) return ctx.error;
 
   if (request.method === "GET") {
+    const nowIso = encodeURIComponent(new Date().toISOString());
     const [dispRes, citasRes] = await Promise.all([
       fetch(
-        `${supabaseUrl}/rest/v1/disponibilidad_citas?select=id,fecha_hora,duracion_min,cupo_max,estado&order=fecha_hora.asc`,
+        `${supabaseUrl}/rest/v1/disponibilidad_citas?select=id,fecha_hora,duracion_min,cupo_max,estado&fecha_hora=gt.${nowIso}&order=fecha_hora.asc`,
         { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` } },
       ),
       fetch(
@@ -97,9 +98,14 @@ export default async function handler(request) {
       return jsonResponse({ error: "fecha_hora es obligatoria" }, 400);
     }
 
+    const fechaBloque = new Date(payload.fecha_hora);
+    if (Number.isNaN(fechaBloque.getTime()) || fechaBloque <= new Date()) {
+      return jsonResponse({ error: "La fecha y hora deben ser futuras" }, 400);
+    }
+
     const row = {
       creado_por: ctx.user.id,
-      fecha_hora: payload.fecha_hora,
+      fecha_hora: fechaBloque.toISOString(),
       duracion_min: Number(payload.duracion_min) || 60,
       cupo_max: Math.max(1, Number(payload.cupo_max) || 1),
       estado: "abierto",
