@@ -1,5 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import "../styles/app-shell.css";
+import { TallerBrandHeader } from "./TallerBrandHeader";
+import {
+  buildInitials,
+  getTallerConfig,
+  TALLER_CONFIG_STORAGE_KEY,
+} from "../services/tallerConfig";
 
 const CambiarPasswordModal = lazy(() => import("./CambiarPasswordModal"));
 const TallerChatWidget = lazy(() => import("./TallerChatWidget"));
@@ -22,11 +28,32 @@ export default function AppShell({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [brandName, setBrandName] = useState("TallerNexus");
 
   const isAdmin = user?.role === "admin";
   const visibleModules = isAdmin
     ? MODULES
     : MODULES.filter((mod) => mod.id === "citas" || mod.id === "ordenes");
+
+  useEffect(() => {
+    let active = true;
+    getTallerConfig().then((name) => {
+      if (active) setBrandName(name);
+    });
+
+    function onStorage(e) {
+      if (e.key !== TALLER_CONFIG_STORAGE_KEY || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (parsed?.nombre_taller) setBrandName(parsed.nombre_taller);
+      } catch {}
+    }
+    window.addEventListener("storage", onStorage);
+    return () => {
+      active = false;
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   function handleSelect(id) {
     onSelectModule(id);
@@ -45,7 +72,7 @@ export default function AppShell({
         >
           {menuOpen ? "Cerrar" : "Menú"}
         </button>
-        <span className="app-brand">TallerNexus</span>
+        <span className="app-brand">{brandName}</span>
         <span className="ui-badge">
           {visibleModules.find((m) => m.id === activeModule)?.label || "Citas"}
         </span>
@@ -58,8 +85,11 @@ export default function AppShell({
 
       <aside className={`app-sidebar no-print ${menuOpen ? "is-open" : ""}`}>
         <div className="app-brand">
-          <span className="app-brand-mark">TN</span>
-          <span>TallerNexus</span>
+          <span className="app-brand-mark">{buildInitials(brandName)}</span>
+          <TallerBrandHeader
+            isAdmin={isAdmin}
+            onNameChange={(nextName) => setBrandName(nextName)}
+          />
         </div>
 
         <nav className="app-nav" aria-label="Módulos del taller">

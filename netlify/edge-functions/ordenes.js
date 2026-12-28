@@ -14,7 +14,8 @@ const ALLOWED_ESTADOS = new Set([
   "entregada",
   "cancelada",
 ]);
-const ALLOWED_PAGOS = new Set(["pendiente", "parcial", "pagada"]);
+const ALLOWED_PAGOS = new Set(["pendiente", "parcial", "fiado", "pagada"]);
+const ALLOWED_CONDICIONES = new Set(["contado", "fiado"]);
 const ALLOWED_ITEM_TIPOS = new Set(["mano_obra", "repuesto"]);
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -45,7 +46,6 @@ function getEnv(key) {
   );
 }
 
-// Normaliza y escapa caracteres especiales para ILIKE en PostgREST
 function escapePostgrestIlike(value) {
   return value
     .replace(/[%_*\\(),.]/g, " ")
@@ -74,6 +74,11 @@ function normalizeItems(rawItems) {
     }));
 }
 
+function normalizePagoForDb(pago) {
+  if (pago === "fiado") return "parcial";
+  return ALLOWED_PAGOS.has(pago) ? pago : "pendiente";
+}
+
 function decodeJwtPayload(token) {
   try {
     const parts = token.split(".");
@@ -86,7 +91,7 @@ function decodeJwtPayload(token) {
   }
 }
 
-async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
+async function getSessionContext(request, supabaseUrl, supabaseAnonKey, serviceRoleKey) {
   const token = getCookieValue(request, COOKIE_NAME);
   if (!token) return { error: jsonResponse({ error: "No autenticado" }, 401) };
 
@@ -116,7 +121,18 @@ async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
     `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=role,email`,
     { headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` } },
   );
-  const rows = profileRes.ok ? await profileRes.json().catch(() => []) : [];
+  let rows = profileRes.ok ? await profileRes.json().catch(() => []) : [];
+
+  if ((!rows || rows.length === 0) && serviceRoleKey) {
+    const adminProfRes = await fetch(
+      `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=role,email`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
+    );
+    if (adminProfRes.ok) {
+      rows = await adminProfRes.json().catch(() => []);
+    }
+  }
+
   const role = rows[0]?.role === "admin" ? "admin" : "cliente";
 
   const ctx = {
@@ -142,13 +158,22 @@ async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
 export default async function handler(request) {
   const supabaseUrl = getEnv("SUPABASE_URL")?.replace(/\/+$/, "");
   const supabaseAnonKey = getEnv("SUPABASE_ANON_KEY");
+  const serviceRoleKey = getEnv("SUPABASE_SERVICE_ROLE_KEY");
+
   if (!supabaseUrl || !supabaseAnonKey) {
     return jsonResponse({ error: "Faltan variables en el servidor" }, 500);
   }
 
-  const ctx = await getSessionContext(request, supabaseUrl, supabaseAnonKey);
+  const ctx = await getSessionContext(
+    request,
+    supabaseUrl,
+    supabaseAnonKey,
+    serviceRoleKey,
+  );
   if (ctx.error) return ctx.error;
 
+  const writeKey = serviceRoleKey || ctx.token;
+  const writeApiKey = serviceRoleKey || supabaseAnonKey;
   const url = new URL(request.url);
 
   if (request.method === "GET") {
@@ -156,7 +181,9 @@ export default async function handler(request) {
     const q = escapePostgrestIlike(rawQ);
     const estado = (url.searchParams.get("estado") || "").trim();
     const folioExacto = (url.searchParams.get("folio") || "").trim();
-    const hasSearch = Boolean(q || estado || folioExacto);
+    const afterRaw = (url.searchParams.get("after") || "").trim();
+    const soloFiados = url.searchParams.get("solo_fiados") === "1";
+    const hasSearch = Boolean(q || estado || folioExacto || soloFiados);
 
     const rawLimit = Number(url.searchParams.get("limit"));
     const maxAllowed = hasSearch ? MAX_SEARCH_LIMIT : DEFAULT_LIMIT;
@@ -172,10 +199,20 @@ export default async function handler(request) {
     const params = new URLSearchParams();
     params.set(
       "select",
-      "id,folio,cita_id,user_id,cliente_nombre,cliente_email,cliente_telefono,vehiculo,estado,diagnostico,subtotal_mano_obra,subtotal_repuestos,impuesto,total,estado_pago,created_at,cerrada_at,orden_items(id,tipo,descripcion,cantidad,precio_unitario,subtotal)",
+      "id,folio,cita_id,user_id,cliente_nombre,cliente_email,cliente_telefono,vehiculo,estado,diagnostico,subtotal_mano_obra,subtotal_repuestos,impuesto,total,condicion_venta,monto_abonado,estado_pago,created_at,cerrada_at,orden_items(id,tipo,descripcion,cantidad,precio_unitario,subtotal),orden_pagos(id,monto,metodo,nota,registrado_por,created_at)",
     );
     params.set("order", "created_at.desc");
 
+    if (ctx.role !== "admin") {
+      params.set("user_id", `eq.${ctx.user.id}`);
+    }
+
+    if (afterRaw && !Number.isNaN(Date.parse(afterRaw))) {
+      params.set("created_at", `gt.${new Date(afterRaw).toISOString()}`);
+    }
+    if (soloFiados) {
+      params.set("estado_pago", "in.(pendiente,parcial)");
+    }
     if (estado && ALLOWED_ESTADOS.has(estado)) {
       params.set("estado", `eq.${estado}`);
     }
@@ -221,10 +258,21 @@ export default async function handler(request) {
     const hasMore = rows.length > limit;
     const sliced = hasMore ? rows.slice(0, limit) : rows;
 
-    const ordenes = sliced.map((o) => ({
-      ...o,
-      items: Array.isArray(o.orden_items) ? o.orden_items : [],
-    }));
+    const ordenes = sliced.map((o) => {
+      const pagos = Array.isArray(o.orden_pagos)
+        ? [...o.orden_pagos].sort(
+            (a, b) => new Date(a.created_at) - new Date(b.created_at),
+          )
+        : [];
+      const total = Number(o.total) || 0;
+      const abonado = Number(o.monto_abonado) || 0;
+      return {
+        ...o,
+        items: Array.isArray(o.orden_items) ? o.orden_items : [],
+        pagos,
+        saldo_pendiente: Math.max(0, Number((total - abonado).toFixed(2))),
+      };
+    });
 
     return jsonResponse(
       {
@@ -274,8 +322,6 @@ export default async function handler(request) {
       vehiculo = vehiculo || cita.vehiculo;
       diagnostico = diagnostico || cita.notas || null;
     }
-
-    const serviceRoleKey = getEnv("SUPABASE_SERVICE_ROLE_KEY");
 
     if (!targetUserId && clienteEmail) {
       if (!serviceRoleKey) {
@@ -336,6 +382,27 @@ export default async function handler(request) {
       }
     }
 
+    const impuesto = Math.max(0, Number(payload?.impuesto) || 0);
+    const totalEstimado = calcManoObra + calcRepuestos + impuesto;
+    const condicionVenta = ALLOWED_CONDICIONES.has(payload?.condicion_venta)
+      ? payload.condicion_venta
+      : "contado";
+
+    const pagoSolicitado = ALLOWED_PAGOS.has(payload?.estado_pago)
+      ? payload.estado_pago
+      : "pendiente";
+
+    const montoAbonado = Math.min(
+      totalEstimado,
+      Math.max(
+        0,
+        Number(
+          payload?.monto_abonado ??
+            (pagoSolicitado === "pagada" ? totalEstimado : 0),
+        ) || 0,
+      ),
+    );
+
     const row = {
       folio: (payload?.folio || "").trim() || buildFolio(),
       cita_id: citaId,
@@ -348,15 +415,17 @@ export default async function handler(request) {
       diagnostico,
       subtotal_mano_obra: calcManoObra,
       subtotal_repuestos: calcRepuestos,
-      impuesto: Math.max(0, Number(payload?.impuesto) || 0),
-      estado_pago: ALLOWED_PAGOS.has(payload?.estado_pago) ? payload.estado_pago : "pendiente",
+      impuesto,
+      condicion_venta: condicionVenta,
+      monto_abonado: montoAbonado,
+      estado_pago: normalizePagoForDb(pagoSolicitado),
     };
 
     const res = await fetch(`${supabaseUrl}/rest/v1/ordenes`, {
       method: "POST",
       headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${ctx.token}`,
+        apikey: writeApiKey,
+        Authorization: `Bearer ${writeKey}`,
         "Content-Type": "application/json",
         Prefer: "return=representation",
       },
@@ -370,14 +439,15 @@ export default async function handler(request) {
 
     const orden = Array.isArray(data) ? data[0] : data;
     let insertedItems = [];
+    const pagos = [];
 
     if (orden?.id && cleanItems.length > 0) {
       const itemRows = cleanItems.map((it) => ({ ...it, orden_id: orden.id }));
       const itemsRes = await fetch(`${supabaseUrl}/rest/v1/orden_items`, {
         method: "POST",
         headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${ctx.token}`,
+          apikey: writeApiKey,
+          Authorization: `Bearer ${writeKey}`,
           "Content-Type": "application/json",
           Prefer: "return=representation",
         },
@@ -389,7 +459,48 @@ export default async function handler(request) {
       }
     }
 
-    return jsonResponse({ orden: { ...orden, items: insertedItems } }, 201);
+    if (orden?.id && montoAbonado > 0) {
+      const pagoRes = await fetch(`${supabaseUrl}/rest/v1/orden_pagos`, {
+        method: "POST",
+        headers: {
+          apikey: writeApiKey,
+          Authorization: `Bearer ${writeKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({
+          orden_id: orden.id,
+          registrado_por: ctx.user.id,
+          monto: montoAbonado,
+          metodo: payload?.metodo_pago || "efectivo",
+          nota:
+            condicionVenta === "fiado"
+              ? "Abono inicial al facturar (fiado)"
+              : "Pago inicial al facturar",
+        }),
+      });
+      const pagoData = await pagoRes.json().catch(() => []);
+      if (pagoRes.ok && Array.isArray(pagoData)) {
+        pagos.push(...pagoData);
+      }
+    }
+
+    if (orden?.id && citaId && UUID_REGEX.test(citaId)) {
+      await fetch(`${supabaseUrl}/rest/v1/citas?id=eq.${encodeURIComponent(citaId)}`, {
+        method: "PATCH",
+        headers: {
+          apikey: writeApiKey,
+          Authorization: `Bearer ${writeKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ estado: "completada" }),
+      }).catch(() => {});
+    }
+
+    return jsonResponse(
+      { orden: { ...orden, items: insertedItems, pagos } },
+      201,
+    );
   }
 
   if (request.method === "PATCH") {
@@ -409,6 +520,16 @@ export default async function handler(request) {
       return jsonResponse({ error: "id válido es obligatorio" }, 400);
     }
 
+    const currentRes = await fetch(
+      `${supabaseUrl}/rest/v1/ordenes?id=eq.${encodeURIComponent(id)}&select=id,total,monto_abonado,estado_pago,condicion_venta`,
+      { headers: { apikey: writeApiKey, Authorization: `Bearer ${writeKey}` } },
+    );
+    const currentRows = currentRes.ok ? await currentRes.json().catch(() => []) : [];
+    const currentOrden = currentRows[0];
+    if (!currentOrden) {
+      return jsonResponse({ error: "Orden no encontrada" }, 404);
+    }
+
     const patch = {};
     if (payload?.estado !== undefined) {
       if (!ALLOWED_ESTADOS.has(payload.estado)) {
@@ -419,11 +540,11 @@ export default async function handler(request) {
         patch.cerrada_at = new Date().toISOString();
       }
     }
-    if (payload?.estado_pago !== undefined) {
-      if (!ALLOWED_PAGOS.has(payload.estado_pago)) {
-        return jsonResponse({ error: "Estado de pago no válido" }, 400);
+    if (payload?.condicion_venta !== undefined) {
+      if (!ALLOWED_CONDICIONES.has(payload.condicion_venta)) {
+        return jsonResponse({ error: "Condición de venta no válida" }, 400);
       }
-      patch.estado_pago = payload.estado_pago;
+      patch.condicion_venta = payload.condicion_venta;
     }
     if (payload?.diagnostico !== undefined) {
       patch.diagnostico = String(payload.diagnostico).trim() || null;
@@ -441,11 +562,83 @@ export default async function handler(request) {
       patch.impuesto = Math.max(0, Number(payload.impuesto) || 0);
     }
 
+    const totalOrden = Number(currentOrden.total) || 0;
+    let abonadoActual = Number(currentOrden.monto_abonado) || 0;
+    const pagosNuevos = [];
+
+    const abonoMonto = Number(payload?.abono_monto ?? 0);
+    if (abonoMonto > 0) {
+      const saldoRestante = Math.max(0, totalOrden - abonadoActual);
+      const aplicado = Math.min(saldoRestante || abonoMonto, abonoMonto);
+      abonadoActual = Number((abonadoActual + aplicado).toFixed(2));
+      patch.monto_abonado = abonadoActual;
+
+      const pagoRes = await fetch(`${supabaseUrl}/rest/v1/orden_pagos`, {
+        method: "POST",
+        headers: {
+          apikey: writeApiKey,
+          Authorization: `Bearer ${writeKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({
+          orden_id: id,
+          registrado_por: ctx.user.id,
+          monto: aplicado,
+          metodo: payload?.metodo_pago || "efectivo",
+          nota:
+            String(payload?.nota_abono || "").trim() ||
+            (abonadoActual >= totalOrden && totalOrden > 0
+              ? "Cancelación total (100%)"
+              : "Abono a fiado"),
+        }),
+      });
+      const pagoData = await pagoRes.json().catch(() => []);
+      if (pagoRes.ok && Array.isArray(pagoData)) {
+        pagosNuevos.push(...pagoData);
+      }
+    }
+
+    if (payload?.estado_pago !== undefined) {
+      if (!ALLOWED_PAGOS.has(payload.estado_pago)) {
+        return jsonResponse({ error: "Estado de pago no válido" }, 400);
+      }
+      if (payload.estado_pago === "pagada" && totalOrden > abonadoActual) {
+        const diferencia = Number((totalOrden - abonadoActual).toFixed(2));
+        abonadoActual = totalOrden;
+        patch.monto_abonado = totalOrden;
+        const pagoRes = await fetch(`${supabaseUrl}/rest/v1/orden_pagos`, {
+          method: "POST",
+          headers: {
+            apikey: writeApiKey,
+            Authorization: `Bearer ${writeKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation",
+          },
+          body: JSON.stringify({
+            orden_id: id,
+            registrado_por: ctx.user.id,
+            monto: diferencia,
+            metodo: payload?.metodo_pago || "efectivo",
+            nota: String(payload?.nota_abono || "").trim() || "Pago completado al 100%",
+          }),
+        });
+        const pagoData = await pagoRes.json().catch(() => []);
+        if (pagoRes.ok && Array.isArray(pagoData)) {
+          pagosNuevos.push(...pagoData);
+        }
+      }
+      patch.estado_pago = normalizePagoForDb(payload.estado_pago);
+    } else if (abonoMonto > 0) {
+      patch.estado_pago =
+        abonadoActual >= totalOrden && totalOrden > 0 ? "pagada" : "parcial";
+    }
+
     const res = await fetch(`${supabaseUrl}/rest/v1/ordenes?id=eq.${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${ctx.token}`,
+        apikey: writeApiKey,
+        Authorization: `Bearer ${writeKey}`,
         "Content-Type": "application/json",
         Prefer: "return=representation",
       },
@@ -458,7 +651,7 @@ export default async function handler(request) {
     }
 
     const orden = Array.isArray(data) ? data[0] : data;
-    return jsonResponse({ orden }, 200);
+    return jsonResponse({ orden: { ...orden, pagos_registrados: pagosNuevos } }, 200);
   }
 
   return jsonResponse({ error: "Método no permitido" }, 405);

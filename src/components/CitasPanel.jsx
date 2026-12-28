@@ -4,10 +4,15 @@ import { writeTallerCache } from "../services/tallerCacheSnapshot";
 const TTL_MS = 3 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
-// Deduplicación en vuelo compartida por clave de sesión/usuario
 const inFlightReads = new Map();
-
 const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+function isCitaActivaParaVista(c) {
+  if (!c) return false;
+  if (c.estado === "completada") return false;
+  if (c.orden_id || c.tiene_orden) return false;
+  return true;
+}
 
 function toDateKey(value) {
   const d = new Date(value);
@@ -58,14 +63,16 @@ function getLoadLevel(count) {
 export default function CitasPanel({ user }) {
   const isAdmin = user?.role === "admin";
   const userId = user?.id || "anon";
-  const cacheKey = `taller_citas_v2_${userId}`;
+  const cacheKey = `taller_citas_v3_${userId}`;
 
-  const [activeTab, setActiveTab] = useState("lista"); // "lista" | "calendario"
+  const [activeTab, setActiveTab] = useState("lista");
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  const [selectedDayKey, setSelectedDayKey] = useState(() => toDateKey(new Date()));
+  const [selectedDayKey, setSelectedDayKey] = useState(() =>
+    toDateKey(new Date()),
+  );
 
   const [citas, setCitas] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -95,19 +102,20 @@ export default function CitasPanel({ user }) {
 
   const writeCache = useCallback(
     (nextCitas, nextSlots) => {
+      const filtradas = (nextCitas || []).filter(isCitaActivaParaVista);
       try {
         sessionStorage.setItem(
           cacheKey,
           JSON.stringify({
             savedAt: Date.now(),
-            citas: nextCitas,
+            citas: filtradas,
             slots: nextSlots,
           }),
         );
       } catch {}
       writeTallerCache(
         "taller_cache_citas",
-        { citas: nextCitas, slots: nextSlots },
+        { citas: filtradas, slots: nextSlots },
         user,
       );
     },
@@ -124,7 +132,10 @@ export default function CitasPanel({ user }) {
         Array.isArray(parsed.citas) &&
         Array.isArray(parsed.slots)
       ) {
-        return { citas: parsed.citas, slots: parsed.slots };
+        return {
+          citas: parsed.citas.filter(isCitaActivaParaVista),
+          slots: parsed.slots,
+        };
       }
     } catch {}
     return null;
@@ -155,7 +166,7 @@ export default function CitasPanel({ user }) {
         if (!promise || force) {
           promise = (async () => {
             const [citasRes, dispRes] = await Promise.all([
-              fetch("/api/citas", { credentials: "include" }),
+              fetch("/api/citas?limit=50", { credentials: "include" }),
               fetch("/api/disponibilidad", { credentials: "include" }),
             ]);
 
@@ -163,7 +174,9 @@ export default function CitasPanel({ user }) {
             const dispData = await dispRes.json().catch(() => ({}));
 
             if (!citasRes.ok) {
-              throw new Error(citasData.error || "No se pudieron cargar las citas");
+              throw new Error(
+                citasData.error || "No se pudieron cargar las citas",
+              );
             }
             if (!dispRes.ok) {
               throw new Error(
@@ -171,8 +184,12 @@ export default function CitasPanel({ user }) {
               );
             }
 
+            const rawCitas = Array.isArray(citasData.citas)
+              ? citasData.citas
+              : [];
+
             return {
-              citas: Array.isArray(citasData.citas) ? citasData.citas : [],
+              citas: rawCitas.filter(isCitaActivaParaVista),
               slots: Array.isArray(dispData.slots) ? dispData.slots : [],
             };
           })().finally(() => {
@@ -219,9 +236,14 @@ export default function CitasPanel({ user }) {
     };
   }, [isAdmin, showAssignModal, clientesList.length]);
 
+  const citasVisibles = useMemo(
+    () => citas.filter(isCitaActivaParaVista),
+    [citas],
+  );
+
   const cooldownInfo = useMemo(() => {
     if (isAdmin) return { blocked: false, unlockAt: null };
-    const activas = citas
+    const activas = citasVisibles
       .filter((c) => c.estado !== "cancelada")
       .sort((a, b) => new Date(b.fecha_hora) - new Date(a.fecha_hora));
     const ultima = activas[0];
@@ -231,7 +253,7 @@ export default function CitasPanel({ user }) {
       return { blocked: true, unlockAt: new Date(unlockMs) };
     }
     return { blocked: false, unlockAt: null };
-  }, [citas, isAdmin]);
+  }, [citasVisibles, isAdmin]);
 
   const availableSlots = useMemo(
     () => slots.filter((s) => s.estado === "abierto" && s.disponibles > 0),
@@ -240,7 +262,7 @@ export default function CitasPanel({ user }) {
 
   const citasByDay = useMemo(() => {
     const map = new Map();
-    for (const c of citas) {
+    for (const c of citasVisibles) {
       if (c.estado === "cancelada") continue;
       const key = toDateKey(c.fecha_hora);
       if (!key) continue;
@@ -248,7 +270,7 @@ export default function CitasPanel({ user }) {
       map.get(key).push(c);
     }
     return map;
-  }, [citas]);
+  }, [citasVisibles]);
 
   const slotsByDay = useMemo(() => {
     const map = new Map();
@@ -277,7 +299,8 @@ export default function CitasPanel({ user }) {
       const dayCitas = citasByDay.get(key) || [];
       const daySlots = slotsByDay.get(key) || [];
       const openSlots = daySlots.filter(
-        (s) => (s.estado ?? "abierto") === "abierto" && Number(s.disponibles) > 0,
+        (s) =>
+          (s.estado ?? "abierto") === "abierto" && Number(s.disponibles) > 0,
       );
       const openCuposSum = openSlots.reduce(
         (acc, s) => acc + Number(s.disponibles || 0),
@@ -379,7 +402,7 @@ export default function CitasPanel({ user }) {
       }
       const nextSlots = [...slots, data.slot].filter(Boolean);
       setSlots(nextSlots);
-      writeCache(citas, nextSlots);
+      writeCache(citasVisibles, nextSlots);
       setSlotForm({ fecha_hora: "", duracion_min: 60, cupo_max: 1 });
       setShowSlotForm(false);
     } catch {
@@ -424,7 +447,9 @@ export default function CitasPanel({ user }) {
         return;
       }
 
-      const nextCitas = [...citas, data.cita].filter(Boolean);
+      const nextCitas = [...citasVisibles, data.cita].filter(
+        isCitaActivaParaVista,
+      );
       const nextSlots = slots.map((s) =>
         s.id === data.cita?.disponibilidad_id
           ? {
@@ -468,9 +493,10 @@ export default function CitasPanel({ user }) {
         setError(data.error || "No se pudo actualizar");
         return;
       }
-      const nextCitas = citas.map((c) =>
-        c.id === id ? { ...c, ...(data.cita || { estado }) } : c,
-      );
+      const actualizada = { ...(data.cita || { id, estado }) };
+      const nextCitas = citasVisibles
+        .map((c) => (c.id === id ? { ...c, ...actualizada } : c))
+        .filter(isCitaActivaParaVista);
       setCitas(nextCitas);
       writeCache(nextCitas, slots);
     } finally {
@@ -492,7 +518,7 @@ export default function CitasPanel({ user }) {
         setError(data.error || "No se pudo eliminar");
         return;
       }
-      const nextCitas = citas.filter((c) => c.id !== id);
+      const nextCitas = citasVisibles.filter((c) => c.id !== id);
       setCitas(nextCitas);
       writeCache(nextCitas, slots);
     } finally {
@@ -552,7 +578,6 @@ export default function CitasPanel({ user }) {
         </div>
       </div>
 
-      {/* Pestañas superiores */}
       <div
         role="tablist"
         aria-label="Vista de citas"
@@ -572,7 +597,7 @@ export default function CitasPanel({ user }) {
           className={`ui-btn ${activeTab === "lista" ? "ui-btn-primary" : "ui-btn-ghost"}`}
           onClick={() => setActiveTab("lista")}
         >
-          Lista ({citas.length})
+          Lista ({citasVisibles.length})
         </button>
         <button
           type="button"
@@ -592,7 +617,10 @@ export default function CitasPanel({ user }) {
       )}
 
       {isAdmin && showSlotForm && (
-        <form onSubmit={handleCreateSlot} style={{ display: "grid", gap: 12, marginBottom: 16 }}>
+        <form
+          onSubmit={handleCreateSlot}
+          style={{ display: "grid", gap: 12, marginBottom: 16 }}
+        >
           <label className="ui-field">
             <span>Fecha y hora disponible</span>
             <input
@@ -618,20 +646,28 @@ export default function CitasPanel({ user }) {
               required
             />
           </label>
-          <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
+          <button
+            className="ui-btn ui-btn-primary"
+            type="submit"
+            disabled={saving}
+          >
             {saving ? "Guardando..." : "Guardar horario"}
           </button>
         </form>
       )}
 
-      {!isAdmin && activeTab === "lista" && (
-        cooldownInfo.blocked ? (
+      {!isAdmin &&
+        activeTab === "lista" &&
+        (cooldownInfo.blocked ? (
           <div className="ui-alert-error">
-            Ya tienes una cita reciente. Podrás agendar otra 1 hora después de tu última cita
-            ({cooldownInfo.unlockAt?.toLocaleTimeString()}).
+            Ya tienes una cita reciente. Podrás agendar otra 1 hora después de tu
+            última cita ({cooldownInfo.unlockAt?.toLocaleTimeString()}).
           </div>
         ) : (
-          <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12, marginBottom: 16 }}>
+          <form
+            onSubmit={handleCreateCita}
+            style={{ display: "grid", gap: 12, marginBottom: 16 }}
+          >
             <p className="ui-subtitle" style={{ margin: 0 }}>
               Se asociará a tu sesión: <strong>{user?.email}</strong>
             </p>
@@ -648,7 +684,8 @@ export default function CitasPanel({ user }) {
                 <option value="">Elige un horario...</option>
                 {availableSlots.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles} cupo libre)
+                    {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles}{" "}
+                    cupo libre)
                   </option>
                 ))}
               </select>
@@ -686,12 +723,15 @@ export default function CitasPanel({ user }) {
                 }
               />
             </label>
-            <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
+            <button
+              className="ui-btn ui-btn-primary"
+              type="submit"
+              disabled={saving}
+            >
               {saving ? "Agendando..." : "Agendar cita"}
             </button>
           </form>
-        )
-      )}
+        ))}
 
       {isAdmin && showAssignModal && (
         <div
@@ -706,7 +746,13 @@ export default function CitasPanel({ user }) {
           }}
         >
           <div className="ui-card" style={{ width: "100%", maxWidth: 460 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
               <h2 className="ui-title" style={{ fontSize: 18 }}>
                 Agendar cita a alguien
               </h2>
@@ -719,20 +765,27 @@ export default function CitasPanel({ user }) {
               </button>
             </div>
 
-            <form onSubmit={handleCreateCita} style={{ display: "grid", gap: 12 }}>
+            <form
+              onSubmit={handleCreateCita}
+              style={{ display: "grid", gap: 12 }}
+            >
               <label className="ui-field">
                 <span>Horario disponible (opcional)</span>
                 <select
                   className="ui-input"
                   value={citaForm.disponibilidad_id}
                   onChange={(e) =>
-                    setCitaForm({ ...citaForm, disponibilidad_id: e.target.value })
+                    setCitaForm({
+                      ...citaForm,
+                      disponibilidad_id: e.target.value,
+                    })
                   }
                 >
                   <option value="">Sin bloque fijo...</option>
                   {availableSlots.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles} cupo libre)
+                      {new Date(s.fecha_hora).toLocaleString()} ({s.disponibles}{" "}
+                      cupo libre)
                     </option>
                   ))}
                 </select>
@@ -789,7 +842,10 @@ export default function CitasPanel({ user }) {
                             ...prev,
                             cliente_email: c.email || "",
                             cliente_nombre:
-                              prev.cliente_nombre || c.nombre || c.full_name || "",
+                              prev.cliente_nombre ||
+                              c.nombre ||
+                              c.full_name ||
+                              "",
                           }))
                         }
                       >
@@ -839,7 +895,11 @@ export default function CitasPanel({ user }) {
                 />
               </label>
 
-              <button className="ui-btn ui-btn-primary" type="submit" disabled={saving}>
+              <button
+                className="ui-btn ui-btn-primary"
+                type="submit"
+                disabled={saving}
+              >
                 {saving ? "Asignando..." : "Confirmar cita"}
               </button>
             </form>
@@ -869,7 +929,8 @@ export default function CitasPanel({ user }) {
                 className="ui-btn ui-btn-ghost"
                 onClick={() =>
                   setCurrentMonth(
-                    (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1),
+                    (prev) =>
+                      new Date(prev.getFullYear(), prev.getMonth() - 1, 1),
                   )
                 }
               >
@@ -880,7 +941,9 @@ export default function CitasPanel({ user }) {
                 className="ui-btn ui-btn-ghost"
                 onClick={() => {
                   const now = new Date();
-                  setCurrentMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                  setCurrentMonth(
+                    new Date(now.getFullYear(), now.getMonth(), 1),
+                  );
                   setSelectedDayKey(toDateKey(now));
                 }}
               >
@@ -891,7 +954,8 @@ export default function CitasPanel({ user }) {
                 className="ui-btn ui-btn-ghost"
                 onClick={() =>
                   setCurrentMonth(
-                    (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1),
+                    (prev) =>
+                      new Date(prev.getFullYear(), prev.getMonth() + 1, 1),
                   )
                 }
               >
@@ -997,7 +1061,6 @@ export default function CitasPanel({ user }) {
             })}
           </div>
 
-          {/* Indicador / leyenda inferior */}
           <div
             style={{
               display: "flex",
@@ -1011,7 +1074,9 @@ export default function CitasPanel({ user }) {
             }}
           >
             <strong>Indicador de citas:</strong>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
               <span
                 style={{
                   width: 12,
@@ -1023,7 +1088,9 @@ export default function CitasPanel({ user }) {
               />
               1–2 citas (Verde)
             </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
               <span
                 style={{
                   width: 12,
@@ -1035,7 +1102,9 @@ export default function CitasPanel({ user }) {
               />
               3–4 citas (Amarillo)
             </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
               <span
                 style={{
                   width: 12,
@@ -1049,7 +1118,6 @@ export default function CitasPanel({ user }) {
             </span>
           </div>
 
-          {/* Detalle del día seleccionado */}
           <div
             style={{
               border: "1px solid var(--border-soft)",
@@ -1085,7 +1153,9 @@ export default function CitasPanel({ user }) {
                 Sin citas programadas este día.
               </p>
             ) : (
-              <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+              <ul
+                style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}
+              >
                 {selectedDayCitas.map((c) => (
                   <li key={c.id} style={{ fontSize: 13 }}>
                     <strong>{c.cliente_nombre}</strong> · {c.vehiculo} ·{" "}
@@ -1130,13 +1200,20 @@ export default function CitasPanel({ user }) {
             )}
           </div>
         </div>
-      ) : citas.length === 0 ? (
-        <p className="ui-subtitle">No hay citas registradas.</p>
+      ) : citasVisibles.length === 0 ? (
+        <p className="ui-subtitle">No hay citas pendientes registradas.</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <table
+            style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}
+          >
             <thead>
-              <tr style={{ borderBottom: "1px solid var(--border-soft)", textAlign: "left" }}>
+              <tr
+                style={{
+                  borderBottom: "1px solid var(--border-soft)",
+                  textAlign: "left",
+                }}
+              >
                 <th style={{ padding: 10 }}>Cliente</th>
                 <th style={{ padding: 10 }}>Vehículo</th>
                 <th style={{ padding: 10 }}>Horario</th>
@@ -1145,8 +1222,11 @@ export default function CitasPanel({ user }) {
               </tr>
             </thead>
             <tbody>
-              {citas.map((c) => (
-                <tr key={c.id} style={{ borderBottom: "1px solid var(--border-soft)" }}>
+              {citasVisibles.map((c) => (
+                <tr
+                  key={c.id}
+                  style={{ borderBottom: "1px solid var(--border-soft)" }}
+                >
                   <td style={{ padding: 10 }}>
                     <strong>{c.cliente_nombre}</strong>
                   </td>
@@ -1159,10 +1239,16 @@ export default function CitasPanel({ user }) {
                     <td style={{ padding: 10, display: "flex", gap: 6 }}>
                       <select
                         className="ui-input"
-                        style={{ width: "auto", padding: "6px 8px", fontSize: 12 }}
+                        style={{
+                          width: "auto",
+                          padding: "6px 8px",
+                          fontSize: 12,
+                        }}
                         value={c.estado}
                         disabled={busyId === c.id}
-                        onChange={(e) => handleEstadoChange(c.id, e.target.value)}
+                        onChange={(e) =>
+                          handleEstadoChange(c.id, e.target.value)
+                        }
                       >
                         <option value="programada">Programada</option>
                         <option value="en_proceso">En proceso</option>

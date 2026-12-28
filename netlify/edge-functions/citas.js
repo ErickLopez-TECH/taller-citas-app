@@ -1,5 +1,10 @@
 const COOKIE_NAME = "taller_sb_access";
-const ALLOWED_ESTADOS = new Set(["programada", "en_proceso", "completada", "cancelada"]);
+const ALLOWED_ESTADOS = new Set([
+  "programada",
+  "en_proceso",
+  "completada",
+  "cancelada",
+]);
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -31,7 +36,15 @@ function getEnv(key) {
 
 function getStartOfTodayIso() {
   const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const startOfDay = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
   return startOfDay.toISOString();
 }
 
@@ -42,7 +55,9 @@ async function getSessionContext(request, supabaseUrl, supabaseAnonKey) {
   const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` },
   });
-  if (!userRes.ok) return { error: jsonResponse({ error: "Sesión inválida" }, 401) };
+  if (!userRes.ok) {
+    return { error: jsonResponse({ error: "Sesión inválida" }, 401) };
+  }
 
   const user = await userRes.json();
   const profileRes = await fetch(
@@ -75,28 +90,52 @@ export default async function handler(request) {
 
   if (request.method === "GET") {
     const includePast = url.searchParams.get("include_past") === "true";
+    const includeCompleted = url.searchParams.get("include_completed") === "true";
+    const rawLimit = Number(url.searchParams.get("limit") || 50);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(100, Math.max(1, rawLimit))
+      : 50;
+
     const params = new URLSearchParams({
       select:
         "id,user_id,disponibilidad_id,cliente_nombre,vehiculo,fecha_hora,estado,notas,created_at",
       order: "fecha_hora.asc",
+      limit: String(limit),
     });
+
+    if (!includeCompleted) {
+      params.set("estado", "neq.completada");
+    }
 
     if (!includePast) {
       params.set("fecha_hora", `gte.${getStartOfTodayIso()}`);
     }
 
-    const res = await fetch(`${supabaseUrl}/rest/v1/citas?${params.toString()}`, {
-      headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` },
-    });
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/citas?${params.toString()}`,
+      {
+        headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${ctx.token}` },
+      },
+    );
     const data = await res.json().catch(() => []);
     if (!res.ok) {
-      return jsonResponse({ error: data.message || "Error al cargar citas" }, res.status);
+      return jsonResponse(
+        { error: data.message || "Error al cargar citas" },
+        res.status,
+      );
     }
 
     let citas = Array.isArray(data) ? data : [];
+    if (!includeCompleted) {
+      citas = citas.filter((c) => c?.estado !== "completada");
+    }
 
     if (ctx.role === "admin" && serviceRoleKey && citas.length > 0) {
-      const ids = [...new Set(citas.map((c) => c.user_id).filter((id) => UUID_REGEX.test(id)))];
+      const ids = [
+        ...new Set(
+          citas.map((c) => c.user_id).filter((id) => UUID_REGEX.test(id)),
+        ),
+      ];
       if (ids.length > 0) {
         const profRes = await fetch(
           `${supabaseUrl}/rest/v1/profiles?id=in.(${ids.join(",")})&select=id,email`,
@@ -134,7 +173,10 @@ export default async function handler(request) {
 
     const disponibilidadId = (payload?.disponibilidad_id || "").trim();
     if (ctx.role !== "admin" && !disponibilidadId) {
-      return jsonResponse({ error: "Debes seleccionar un horario disponible" }, 400);
+      return jsonResponse(
+        { error: "Debes seleccionar un horario disponible" },
+        400,
+      );
     }
 
     let fechaHora = payload?.fecha_hora;
@@ -147,10 +189,16 @@ export default async function handler(request) {
       const dispRows = dispRes.ok ? await dispRes.json().catch(() => []) : [];
       const slot = dispRows[0];
       if (!slot || slot.estado !== "abierto") {
-        return jsonResponse({ error: "El horario seleccionado no está disponible" }, 409);
+        return jsonResponse(
+          { error: "El horario seleccionado no está disponible" },
+          409,
+        );
       }
       if (new Date(slot.fecha_hora) <= new Date()) {
-        return jsonResponse({ error: "El horario seleccionado ya venció" }, 409);
+        return jsonResponse(
+          { error: "El horario seleccionado ya venció" },
+          409,
+        );
       }
 
       const ocupRes = await fetch(
@@ -159,7 +207,10 @@ export default async function handler(request) {
       );
       const ocupRows = ocupRes.ok ? await ocupRes.json().catch(() => []) : [];
       if (ocupRows.length >= slot.cupo_max) {
-        return jsonResponse({ error: "El horario ya alcanzó su cupo máximo" }, 409);
+        return jsonResponse(
+          { error: "El horario ya alcanzó su cupo máximo" },
+          409,
+        );
       }
       fechaHora = slot.fecha_hora;
     }
@@ -168,10 +219,15 @@ export default async function handler(request) {
     let resolvedEmail = ctx.email;
 
     if (ctx.role === "admin") {
-      const clienteEmail = String(payload?.cliente_email || "").trim().toLowerCase();
+      const clienteEmail = String(payload?.cliente_email || "")
+        .trim()
+        .toLowerCase();
       if (clienteEmail) {
         if (!serviceRoleKey) {
-          return jsonResponse({ error: "Falta SUPABASE_SERVICE_ROLE_KEY en el servidor" }, 500);
+          return jsonResponse(
+            { error: "Falta SUPABASE_SERVICE_ROLE_KEY en el servidor" },
+            500,
+          );
         }
         const profRes = await fetch(
           `${supabaseUrl}/rest/v1/profiles?email=eq.${encodeURIComponent(clienteEmail)}&select=id,email`,
@@ -185,13 +241,18 @@ export default async function handler(request) {
         const profRows = profRes.ok ? await profRes.json().catch(() => []) : [];
         if (!profRows[0]?.id) {
           return jsonResponse(
-            { error: `No existe un cliente registrado con el correo ${clienteEmail}` },
+            {
+              error: `No existe un cliente registrado con el correo ${clienteEmail}`,
+            },
             404,
           );
         }
         targetUserId = profRows[0].id;
         resolvedEmail = profRows[0].email?.toLowerCase() || clienteEmail;
-      } else if (payload?.user_id && UUID_REGEX.test(String(payload.user_id).trim())) {
+      } else if (
+        payload?.user_id &&
+        UUID_REGEX.test(String(payload.user_id).trim())
+      ) {
         targetUserId = String(payload.user_id).trim();
       }
     }
@@ -203,7 +264,8 @@ export default async function handler(request) {
       );
       const prevRows = prevRes.ok ? await prevRes.json().catch(() => []) : [];
       if (prevRows[0]?.fecha_hora) {
-        const unlockAt = new Date(prevRows[0].fecha_hora).getTime() + 60 * 60 * 1000;
+        const unlockAt =
+          new Date(prevRows[0].fecha_hora).getTime() + 60 * 60 * 1000;
         if (Date.now() < unlockAt) {
           return jsonResponse(
             {
@@ -221,8 +283,15 @@ export default async function handler(request) {
         : (payload?.cliente_nombre || "").trim() || resolvedEmail || "Cliente";
 
     const fechaParsed = fechaHora ? new Date(fechaHora) : null;
-    if (!fechaParsed || Number.isNaN(fechaParsed.getTime()) || fechaParsed <= new Date()) {
-      return jsonResponse({ error: "La fecha y hora de la cita deben ser futuras" }, 400);
+    if (
+      !fechaParsed ||
+      Number.isNaN(fechaParsed.getTime()) ||
+      fechaParsed <= new Date()
+    ) {
+      return jsonResponse(
+        { error: "La fecha y hora de la cita deben ser futuras" },
+        400,
+      );
     }
 
     const row = {
@@ -255,7 +324,10 @@ export default async function handler(request) {
 
     const data = await res.json().catch(() => []);
     if (!res.ok) {
-      return jsonResponse({ error: data.message || "No se pudo crear la cita" }, res.status);
+      return jsonResponse(
+        { error: data.message || "No se pudo crear la cita" },
+        res.status,
+      );
     }
 
     const cita = Array.isArray(data) ? data[0] : data;
@@ -264,7 +336,10 @@ export default async function handler(request) {
 
   if (request.method === "PATCH") {
     if (ctx.role !== "admin") {
-      return jsonResponse({ error: "Solo administradores pueden modificar citas" }, 403);
+      return jsonResponse(
+        { error: "Solo administradores pueden modificar citas" },
+        403,
+      );
     }
 
     let payload;
@@ -304,14 +379,20 @@ export default async function handler(request) {
 
     const data = await res.json().catch(() => []);
     if (!res.ok) {
-      return jsonResponse({ error: data.message || "No se pudo actualizar" }, res.status);
+      return jsonResponse(
+        { error: data.message || "No se pudo actualizar" },
+        res.status,
+      );
     }
     return jsonResponse({ cita: Array.isArray(data) ? data[0] : data }, 200);
   }
 
   if (request.method === "DELETE") {
     if (ctx.role !== "admin") {
-      return jsonResponse({ error: "Solo administradores pueden eliminar citas" }, 403);
+      return jsonResponse(
+        { error: "Solo administradores pueden eliminar citas" },
+        403,
+      );
     }
 
     const id = (url.searchParams.get("id") || "").trim();
@@ -327,7 +408,10 @@ export default async function handler(request) {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      return jsonResponse({ error: data.message || "No se pudo eliminar" }, res.status);
+      return jsonResponse(
+        { error: data.message || "No se pudo eliminar" },
+        res.status,
+      );
     }
     return jsonResponse({ ok: true, id }, 200);
   }
