@@ -306,9 +306,11 @@
   transform: scale(0.99);
 }
 
-.tn-google-custom-btn:disabled {
+.tn-google-custom-btn:disabled,
+.tn-google-custom-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .tn-google-fallback-wrap {
@@ -489,6 +491,11 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+.tn-gsi-overlay[data-disabled="true"] {
+  pointer-events: none;
+  cursor: not-allowed;
 }
 
 .tn-gsi-overlay > div,

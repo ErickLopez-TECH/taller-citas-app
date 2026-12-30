@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import "../styles/auth.css";
 
@@ -313,6 +314,8 @@ export default function LoginForm({ onLogin }) {
   useEffect(() => {
     if (mode === "reset_password") return;
     let cancelled = false;
+    let createdScript = null;
+
     function initGoogle() {
       if (cancelled || !window.google?.accounts?.id) return;
       window.google.accounts.id.initialize({
@@ -325,20 +328,36 @@ export default function LoginForm({ onLogin }) {
       });
       setGoogleReady(true);
     }
+
+    const handleScriptError = () => {
+      if (!cancelled) {
+        setError("No se pudo cargar el script de Google.");
+      }
+    };
+
     const existingScript = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]');
-    if (window.google?.accounts?.id) initGoogle();
-    else if (existingScript) existingScript.addEventListener("load", initGoogle);
-    else {
+    if (window.google?.accounts?.id) {
+      initGoogle();
+    } else if (existingScript) {
+      existingScript.addEventListener("load", initGoogle);
+      existingScript.addEventListener("error", handleScriptError);
+    } else {
       const script = document.createElement("script");
       script.src = "https://accounts.google.com/gsi/client?hl=es";
       script.async = true;
       script.defer = true;
       script.onload = initGoogle;
+      script.onerror = handleScriptError;
       document.head.appendChild(script);
+      createdScript = script;
     }
+
     return () => {
       cancelled = true;
       existingScript?.removeEventListener("load", initGoogle);
+      existingScript?.removeEventListener("error", handleScriptError);
+      createdScript?.removeEventListener("load", initGoogle);
+      createdScript?.removeEventListener("error", handleScriptError);
     };
   }, [mode, handleGoogleCredential]);
 
@@ -362,7 +381,7 @@ export default function LoginForm({ onLogin }) {
 
     renderInto(primaryGsiRef.current);
     renderInto(lastAccessGsiRef.current);
-  }, [mode, googleReady, lastGoogleUser]);
+  }, [mode, googleReady, lastGoogleUser?.email]);
 
   function switchMode(nextMode) {
     setMode(nextMode);
@@ -527,6 +546,7 @@ export default function LoginForm({ onLogin }) {
   }
 
   const isPasswordLocked = mode === "login" && pwdLockSeconds > 0;
+  const isGoogleDisabled = loading || !googleReady;
   const webmail = getWebmailLink(email);
   const title = mode === "login" ? "Ingreso al taller" : mode === "signup" ? "Crear cuenta" : "Recuperar contraseña";
   const subtitle = mode === "login" ? "Administra citas, clientes y órdenes." : mode === "signup" ? "Regístrate como cliente con Google o correo y OTP." : "Verifica tu correo con OTP para cambiar tu contraseña.";
@@ -571,16 +591,24 @@ export default function LoginForm({ onLogin }) {
                   </span>
                 </span>
                 <span className="tn-last-pill">Último acceso</span>
-                <div className="tn-gsi-overlay" ref={lastAccessGsiRef} aria-hidden="true" />
+                <div
+                  className="tn-gsi-overlay"
+                  ref={lastAccessGsiRef}
+                  data-disabled={isGoogleDisabled ? "true" : undefined}
+                />
               </div>
             )}
 
             <div className="tn-gsi-host">
-              <div className="tn-google-custom-btn" aria-disabled={loading || !googleReady}>
+              <div className="tn-google-custom-btn" aria-disabled={isGoogleDisabled}>
                 <GoogleIcon />
                 <span>{mode === "signup" ? "Registrarse con Google" : "Continuar con Google"}</span>
               </div>
-              <div className="tn-gsi-overlay" ref={primaryGsiRef} aria-hidden="true" />
+              <div
+                className="tn-gsi-overlay"
+                ref={primaryGsiRef}
+                data-disabled={isGoogleDisabled ? "true" : undefined}
+              />
             </div>
 
             <div className="tn-divider">
