@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import "../styles/auth.css";
 
@@ -221,30 +220,42 @@ export default function LoginForm({ onLogin }) {
 
   const primaryGsiRef = useRef(null);
   const lastAccessGsiRef = useRef(null);
+  const gsiInitializedRef = useRef(false);
+  const lastRenderedWidthRef = useRef({ primary: 0, last: 0 });
+  const onLoginRef = useRef(onLogin);
   const role = "cliente";
+
+  useEffect(() => {
+    onLoginRef.current = onLogin;
+  }, [onLogin]);
 
   useEffect(() => {
     setAvatarBroken(false);
   }, [lastGoogleUser?.picture]);
 
   useEffect(() => {
-    if (!lastGoogleUser?.picture || lastGoogleUser.colorSource === "profile") return;
-    if (lastGoogleUser.accentColor !== DEFAULT_ACCENT) return;
+    const picture = lastGoogleUser?.picture;
+    const colorSource = lastGoogleUser?.colorSource;
+    const accentColor = lastGoogleUser?.accentColor;
+    if (!picture || colorSource === "profile" || accentColor !== DEFAULT_ACCENT) return;
 
     let cancelled = false;
-    extractAvatarAccentColor(lastGoogleUser.picture).then((hex) => {
+    extractAvatarAccentColor(picture).then((hex) => {
       if (cancelled || !hex) return;
       const normalized = normalizeHexColor(hex);
-      const updated = { ...lastGoogleUser, accentColor: normalized, colorSource: "auto" };
-      try {
-        localStorage.setItem(LAST_GOOGLE_USER_KEY, JSON.stringify(updated));
-      } catch {}
-      setLastGoogleUser(updated);
+      setLastGoogleUser((prev) => {
+        if (!prev || prev.picture !== picture || prev.colorSource === "profile") return prev;
+        const updated = { ...prev, accentColor: normalized, colorSource: "auto" };
+        try {
+          localStorage.setItem(LAST_GOOGLE_USER_KEY, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [lastGoogleUser]);
+  }, [lastGoogleUser?.picture, lastGoogleUser?.colorSource, lastGoogleUser?.accentColor]);
 
   useEffect(() => {
     if (mode === "login") {
@@ -273,43 +284,40 @@ export default function LoginForm({ onLogin }) {
     return () => clearInterval(timer);
   }, [pwdLockSeconds]);
 
-  const handleGoogleCredential = useCallback(
-    async (response) => {
-      setError("");
-      setSuccess("");
-      const credential = String(response?.credential || "").trim();
-      if (!credential) {
-        setError("No se recibió la credencial de Google.");
+  const handleGoogleCredential = useCallback(async (response) => {
+    setError("");
+    setSuccess("");
+    const credential = String(response?.credential || "").trim();
+    if (!credential) {
+      setError("No se recibió la credencial de Google.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ credential }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "No se pudo continuar con Google.");
         return;
       }
-      setLoading(true);
-      try {
-        const res = await fetch("/api/auth/google", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ credential }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setError(data.error || "No se pudo continuar con Google.");
-          return;
-        }
-        clearPwdGuardCookie();
-        setPwdLockSeconds(0);
-        if (data.user) {
-          saveLastGoogleUser(data.user);
-          setLastGoogleUser(readLastGoogleUser());
-        }
-        onLogin?.(data.user);
-      } catch {
-        setError("Error de red al conectar con Google.");
-      } finally {
-        setLoading(false);
+      clearPwdGuardCookie();
+      setPwdLockSeconds(0);
+      if (data.user) {
+        saveLastGoogleUser(data.user);
+        setLastGoogleUser(readLastGoogleUser());
       }
-    },
-    [onLogin],
-  );
+      onLoginRef.current?.(data.user);
+    } catch {
+      setError("Error de red al conectar con Google.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (mode === "reset_password") return;
@@ -318,19 +326,28 @@ export default function LoginForm({ onLogin }) {
 
     function initGoogle() {
       if (cancelled || !window.google?.accounts?.id) return;
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleCredential,
-        locale: "es",
-        auto_select: false,
-        cancel_on_tap_outside: true,
-        use_fedcm_for_prompt: false,
-      });
+      if (!gsiInitializedRef.current) {
+        try {
+          window.google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            callback: handleGoogleCredential,
+            locale: "es",
+            auto_select: false,
+            cancel_on_tap_outside: true,
+            use_fedcm_for_prompt: false,
+          });
+          gsiInitializedRef.current = true;
+        } catch {
+          if (!cancelled) setError("No se pudo inicializar Google Sign-In.");
+          return;
+        }
+      }
       setGoogleReady(true);
     }
 
     const handleScriptError = () => {
       if (!cancelled) {
+        setGoogleReady(false);
         setError("No se pudo cargar el script de Google.");
       }
     };
@@ -361,27 +378,54 @@ export default function LoginForm({ onLogin }) {
     };
   }, [mode, handleGoogleCredential]);
 
+  const renderGsiButtons = useCallback(
+    (force = false) => {
+      if (mode === "reset_password" || !googleReady || !window.google?.accounts?.id) return;
+
+      const renderInto = (el, key) => {
+        if (!el) return;
+        const measured = Math.floor(el.getBoundingClientRect().width || el.clientWidth || 0);
+        if (measured <= 0) return;
+        const width = Math.max(240, Math.min(390, measured));
+        if (!force && lastRenderedWidthRef.current[key] === width && el.querySelector("iframe")) {
+          return;
+        }
+        try {
+          el.innerHTML = "";
+          window.google.accounts.id.renderButton(el, {
+            type: "standard",
+            size: "large",
+            theme: "outline",
+            text: mode === "signup" ? "signup_with" : "signin_with",
+            shape: "pill",
+            locale: "es",
+            width,
+          });
+          lastRenderedWidthRef.current[key] = width;
+        } catch {
+          // Evita que un fallo puntual de GSI rompa el formulario
+        }
+      };
+
+      renderInto(primaryGsiRef.current, "primary");
+      renderInto(lastAccessGsiRef.current, "last");
+    },
+    [mode, googleReady],
+  );
+
   useEffect(() => {
-    if (mode === "reset_password" || !googleReady || !window.google?.accounts?.id) return;
+    renderGsiButtons(true);
+  }, [renderGsiButtons, lastGoogleUser?.email]);
 
-    const renderInto = (el) => {
-      if (!el) return;
-      el.innerHTML = "";
-      const width = Math.max(240, Math.min(390, el.clientWidth || 360));
-      window.google.accounts.id.renderButton(el, {
-        type: "standard",
-        size: "large",
-        theme: "outline",
-        text: mode === "signup" ? "signup_with" : "signin_with",
-        shape: "pill",
-        locale: "es",
-        width,
-      });
-    };
-
-    renderInto(primaryGsiRef.current);
-    renderInto(lastAccessGsiRef.current);
-  }, [mode, googleReady, lastGoogleUser?.email]);
+  useEffect(() => {
+    if (mode === "reset_password" || !googleReady || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      renderGsiButtons(false);
+    });
+    if (primaryGsiRef.current) observer.observe(primaryGsiRef.current);
+    if (lastAccessGsiRef.current) observer.observe(lastAccessGsiRef.current);
+    return () => observer.disconnect();
+  }, [mode, googleReady, renderGsiButtons, lastGoogleUser?.email]);
 
   function switchMode(nextMode) {
     setMode(nextMode);
@@ -483,7 +527,7 @@ export default function LoginForm({ onLogin }) {
         }
         clearPwdGuardCookie();
         setPwdLockSeconds(0);
-        onLogin?.(data.user);
+        onLoginRef.current?.(data.user);
       } catch {
         setError("Error de red al conectar con el servidor");
       } finally {
@@ -619,7 +663,7 @@ export default function LoginForm({ onLogin }) {
 
         <label className="tn-field">
           <span>Correo electrónico</span>
-          <input className="tn-input" type="email" autoComplete="email" placeholder="correo@ejemplo.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input className="tn-input" type="email" name="username" autoComplete="username" placeholder="correo@ejemplo.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
 
         {mode === "signup" && (
