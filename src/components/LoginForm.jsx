@@ -13,6 +13,15 @@ const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   "704426904588-lfgoma4abufmiqb0fj0cjlqc52254j2a.apps.googleusercontent.com";
 
+// Diagnóstico: filtra la consola por "TN-Google"
+function logGoogle(level, message, data) {
+  console[level](`[TN-Google] ${message}`, data ?? "");
+}
+
+// initialize() debe llamarse una sola vez por página
+let gsiInitialized = false;
+let gsiCredentialHandler = null;
+
 function normalizeHexColor(value) {
   const raw = String(value || "").trim();
   if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toLowerCase();
@@ -190,17 +199,6 @@ function getRemainingLockSeconds() {
   return remaining > 0 ? remaining : 0;
 }
 
-function GoogleIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <path fill="#4285F4" d="M17.64 9.2c0-.63-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" />
-      <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.83.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z" />
-      <path fill="#FBBC05" d="M3.97 10.71A5.41 5.41 0 0 1 3.69 9c0-.6.1-1.18.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" />
-      <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33c.71-2.13 2.69-3.71 5.03-3.71z" />
-    </svg>
-  );
-}
-
 export default function LoginForm({ onLogin }) {
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -220,8 +218,8 @@ export default function LoginForm({ onLogin }) {
 
   const primaryGsiRef = useRef(null);
   const lastAccessGsiRef = useRef(null);
-  const gsiInitializedRef = useRef(false);
-  const lastRenderedWidthRef = useRef({ primary: 0, last: 0 });
+  const lastRenderedRef = useRef({});
+  const credentialTimerRef = useRef(null);
   const onLoginRef = useRef(onLogin);
   const role = "cliente";
 
@@ -285,6 +283,8 @@ export default function LoginForm({ onLogin }) {
   }, [pwdLockSeconds]);
 
   const handleGoogleCredential = useCallback(async (response) => {
+    clearTimeout(credentialTimerRef.current);
+    logGoogle("info", "Google respondió con credencial");
     setError("");
     setSuccess("");
     const credential = String(response?.credential || "").trim();
@@ -302,6 +302,7 @@ export default function LoginForm({ onLogin }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        logGoogle("error", `Falló /api/auth/google (HTTP ${res.status})`, data.error);
         setError(data.error || "No se pudo continuar con Google.");
         return;
       }
@@ -312,7 +313,8 @@ export default function LoginForm({ onLogin }) {
         setLastGoogleUser(readLastGoogleUser());
       }
       onLoginRef.current?.(data.user);
-    } catch {
+    } catch (err) {
+      logGoogle("error", "Error al llamar /api/auth/google", err);
       setError("Error de red al conectar con Google.");
     } finally {
       setLoading(false);
@@ -326,18 +328,21 @@ export default function LoginForm({ onLogin }) {
 
     function initGoogle() {
       if (cancelled || !window.google?.accounts?.id) return;
-      if (!gsiInitializedRef.current) {
+      gsiCredentialHandler = handleGoogleCredential;
+      if (!gsiInitialized) {
         try {
           window.google.accounts.id.initialize({
             client_id: GOOGLE_CLIENT_ID,
-            callback: handleGoogleCredential,
+            callback: (response) => gsiCredentialHandler?.(response),
             locale: "es",
             auto_select: false,
             cancel_on_tap_outside: true,
             use_fedcm_for_prompt: false,
           });
-          gsiInitializedRef.current = true;
-        } catch {
+          gsiInitialized = true;
+          logGoogle("info", "Inicializado", { origen: window.location.origin });
+        } catch (err) {
+          logGoogle("error", "Falló initialize()", err);
           if (!cancelled) setError("No se pudo inicializar Google Sign-In.");
           return;
         }
@@ -346,6 +351,7 @@ export default function LoginForm({ onLogin }) {
     }
 
     const handleScriptError = () => {
+      logGoogle("error", "No cargó gsi/client (red, bloqueador o CSP)");
       if (!cancelled) {
         setGoogleReady(false);
         setError("No se pudo cargar el script de Google.");
@@ -382,33 +388,40 @@ export default function LoginForm({ onLogin }) {
     (force = false) => {
       if (mode === "reset_password" || !googleReady || !window.google?.accounts?.id) return;
 
-      const renderInto = (el, key) => {
+      const renderInto = (el, key, size) => {
         if (!el) return;
-        const measured = Math.floor(el.getBoundingClientRect().width || el.clientWidth || 0);
+        const measured = Math.floor(el.getBoundingClientRect().width);
         if (measured <= 0) return;
-        const width = Math.max(240, Math.min(390, measured));
-        if (!force && lastRenderedWidthRef.current[key] === width && el.querySelector("iframe")) {
-          return;
-        }
+        const width = Math.max(200, Math.min(400, measured));
+        const signature = `${width}-${size}-${mode}`;
+        if (!force && lastRenderedRef.current[key] === signature && el.childElementCount) return;
         try {
           el.innerHTML = "";
           window.google.accounts.id.renderButton(el, {
             type: "standard",
-            size: "large",
+            size,
             theme: "outline",
-            text: mode === "signup" ? "signup_with" : "signin_with",
+            text: key === "last" ? "continue_with" : mode === "signup" ? "signup_with" : "signin_with",
             shape: "pill",
             locale: "es",
             width,
+            click_listener: () => {
+              logGoogle("info", `Clic en botón "${key}"`, { ancho: width, pantalla: window.innerWidth });
+              clearTimeout(credentialTimerRef.current);
+              credentialTimerRef.current = setTimeout(() => {
+                logGoogle("warn", "Sin respuesta en 30s: popup bloqueado o cerrado, origen no autorizado o encabezado COOP");
+              }, 30000);
+            },
           });
-          lastRenderedWidthRef.current[key] = width;
-        } catch {
-          // Evita que un fallo puntual de GSI rompa el formulario
+          lastRenderedRef.current[key] = signature;
+        } catch (err) {
+          logGoogle("error", `Falló renderButton "${key}"`, err);
         }
       };
 
-      renderInto(primaryGsiRef.current, "primary");
-      renderInto(lastAccessGsiRef.current, "last");
+      // Solo el tamaño "large" muestra el botón personalizado ("Continuar como ...")
+      renderInto(lastAccessGsiRef.current, "last", "large");
+      renderInto(primaryGsiRef.current, "primary", "large");
     },
     [mode, googleReady],
   );
@@ -418,14 +431,40 @@ export default function LoginForm({ onLogin }) {
   }, [renderGsiButtons, lastGoogleUser?.email]);
 
   useEffect(() => {
-    if (mode === "reset_password" || !googleReady || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      renderGsiButtons(false);
-    });
-    if (primaryGsiRef.current) observer.observe(primaryGsiRef.current);
-    if (lastAccessGsiRef.current) observer.observe(lastAccessGsiRef.current);
-    return () => observer.disconnect();
+    if (mode === "reset_password" || !googleReady) return;
+    const targets = [lastAccessGsiRef.current, primaryGsiRef.current].filter(Boolean);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => renderGsiButtons(false));
+    targets.forEach((el) => observer?.observe(el));
+
+    // Avisa si el botón no llegó a dibujarse
+    const check = setTimeout(() => {
+      targets.forEach((el) => {
+        const frame = el.querySelector("iframe");
+        if (!frame || !frame.getBoundingClientRect().height) {
+          logGoogle("warn", "El iframe de Google no aparece (bloqueador, COEP/CSP u origen no autorizado)", {
+            ancho: el.clientWidth,
+          });
+        }
+      });
+    }, 4000);
+
+    // Un toque que llega a la página (y no al iframe) se registra aquí
+    const onPointerDown = (e) => {
+      if (e.target.tagName !== "IFRAME") {
+        logGoogle("warn", "El toque no llegó al iframe; lo recibió:", e.target);
+      }
+    };
+    targets.forEach((el) => el.addEventListener("pointerdown", onPointerDown));
+
+    return () => {
+      observer?.disconnect();
+      clearTimeout(check);
+      targets.forEach((el) => el.removeEventListener("pointerdown", onPointerDown));
+    };
   }, [mode, googleReady, renderGsiButtons, lastGoogleUser?.email]);
+
+  useEffect(() => () => clearTimeout(credentialTimerRef.current), []);
 
   function switchMode(nextMode) {
     setMode(nextMode);
@@ -590,7 +629,6 @@ export default function LoginForm({ onLogin }) {
   }
 
   const isPasswordLocked = mode === "login" && pwdLockSeconds > 0;
-  const isGoogleDisabled = loading || !googleReady;
   const webmail = getWebmailLink(email);
   const title = mode === "login" ? "Ingreso al taller" : mode === "signup" ? "Crear cuenta" : "Recuperar contraseña";
   const subtitle = mode === "login" ? "Administra citas, clientes y órdenes." : mode === "signup" ? "Regístrate como cliente con Google o correo y OTP." : "Verifica tu correo con OTP para cambiar tu contraseña.";
@@ -614,9 +652,10 @@ export default function LoginForm({ onLogin }) {
           <section className="tn-oauth-box">
             {lastGoogleUser && (
               <div
-                className={`tn-last-access tn-gsi-host ${lastGoogleUser.picture && !avatarBroken ? "has-avatar" : ""}`}
+                className={`tn-last-access ${lastGoogleUser.picture && !avatarBroken ? "has-avatar" : ""}`}
                 style={getLastAccessStyle(lastGoogleUser.accentColor, lastGoogleUser.picture)}
               >
+                <div className="tn-last-access-row">
                 <span className="tn-last-access-meta">
                   {lastGoogleUser.picture && !avatarBroken ? (
                     <img
@@ -635,25 +674,22 @@ export default function LoginForm({ onLogin }) {
                   </span>
                 </span>
                 <span className="tn-last-pill">Último acceso</span>
+                </div>
                 <div
-                  className="tn-gsi-overlay"
+                  className="tn-google-btn"
                   ref={lastAccessGsiRef}
-                  data-disabled={isGoogleDisabled ? "true" : undefined}
+                  data-disabled={loading ? "true" : undefined}
                 />
               </div>
             )}
 
-            <div className="tn-gsi-host">
-              <div className="tn-google-custom-btn" aria-disabled={isGoogleDisabled}>
-                <GoogleIcon />
-                <span>{mode === "signup" ? "Registrarse con Google" : "Continuar con Google"}</span>
-              </div>
+            {!lastGoogleUser && (
               <div
-                className="tn-gsi-overlay"
+                className="tn-google-btn"
                 ref={primaryGsiRef}
-                data-disabled={isGoogleDisabled ? "true" : undefined}
+                data-disabled={loading ? "true" : undefined}
               />
-            </div>
+            )}
 
             <div className="tn-divider">
               <span>{mode === "signup" ? "o con correo y OTP" : "o con tu correo"}</span>
