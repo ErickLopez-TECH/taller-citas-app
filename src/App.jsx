@@ -8,6 +8,8 @@ const OrdenesPanel = lazy(() => import("./components/OrdenesPanel"));
 const ReportesPanel = lazy(() => import("./components/ReportesPanel"));
 
 const ADMIN_ONLY_MODULES = new Set(["clientes", "reportes"]);
+const DEFAULT_IA_MESSAGE =
+  "Este módulo está temporalmente inactivo por mantenimiento.";
 
 let inFlightSessionCheck = null;
 
@@ -47,6 +49,11 @@ function ModuleFallback({ label = "módulo" }) {
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [termsAccepted, setTermsAccepted] = useState(undefined);
+  const [iaConfig, setIaConfig] = useState({
+    iaEnabled: true,
+    iaMessage: DEFAULT_IA_MESSAGE,
+  });
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeModule, setActiveModule] = useState("citas");
 
@@ -55,12 +62,18 @@ export default function App() {
 
     fetchCurrentSession()
       .then((data) => {
-        if (active && data?.user) {
-          setUser({
-            ...data.user,
-            role: data.user.role === "admin" ? "admin" : "cliente",
-          });
-        }
+        if (!active || !data?.user) return;
+        setUser({
+          ...data.user,
+          role: data.user.role === "admin" ? "admin" : "cliente",
+        });
+        setTermsAccepted(
+          typeof data.termsAccepted === "boolean" ? data.termsAccepted : undefined,
+        );
+        setIaConfig({
+          iaEnabled: data.iaEnabled ?? true,
+          iaMessage: data.iaMessage || DEFAULT_IA_MESSAGE,
+        });
       })
       .finally(() => {
         if (active) setCheckingSession(false);
@@ -92,6 +105,21 @@ export default function App() {
     } catch {}
   }
 
+  function handleLoginSuccess(nextUser, meta = {}) {
+    if (!nextUser) {
+      setUser(null);
+      setTermsAccepted(undefined);
+      return;
+    }
+    setUser({
+      ...nextUser,
+      role: nextUser.role === "admin" ? "admin" : "cliente",
+    });
+    if (typeof meta?.termsAccepted === "boolean") {
+      setTermsAccepted(meta.termsAccepted);
+    }
+  }
+
   async function handleLogout() {
     invalidateTallerCache(user?.id);
     await fetch("/api/auth/logout", {
@@ -99,6 +127,7 @@ export default function App() {
       credentials: "include",
     }).catch(() => {});
     setUser(null);
+    setTermsAccepted(undefined);
     setActiveModule("citas");
   }
 
@@ -119,7 +148,7 @@ export default function App() {
           </main>
         }
       >
-        <LoginForm onLogin={setUser} />
+        <LoginForm onLogin={handleLoginSuccess} />
       </Suspense>
     );
   }
@@ -137,6 +166,10 @@ export default function App() {
         activeModule={effectiveModule}
         onSelectModule={setActiveModule}
         onLogout={handleLogout}
+        termsAccepted={termsAccepted}
+        onTermsAccepted={() => setTermsAccepted(true)}
+        iaEnabled={iaConfig.iaEnabled}
+        iaMessage={iaConfig.iaMessage}
       >
         {effectiveModule === "citas" ? (
           <Suspense fallback={<ModuleFallback label="citas" />}>

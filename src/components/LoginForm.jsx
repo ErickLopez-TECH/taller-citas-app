@@ -217,7 +217,6 @@ export default function LoginForm({ onLogin }) {
   const [sendingOtp, setSendingOtp] = useState(false);
 
   const primaryGsiRef = useRef(null);
-  const lastAccessGsiRef = useRef(null);
   const lastRenderedRef = useRef({});
   const credentialTimerRef = useRef(null);
   const onLoginRef = useRef(onLogin);
@@ -282,23 +281,17 @@ export default function LoginForm({ onLogin }) {
     return () => clearInterval(timer);
   }, [pwdLockSeconds]);
 
-  const handleGoogleCredential = useCallback(async (response) => {
-    clearTimeout(credentialTimerRef.current);
-    logGoogle("info", "Google respondió con credencial");
+  // Recibe { credential } (botón oficial) o { code } (tarjeta)
+  const sendGoogleLogin = useCallback(async (body) => {
     setError("");
     setSuccess("");
-    const credential = String(response?.credential || "").trim();
-    if (!credential) {
-      setError("No se recibió la credencial de Google.");
-      return;
-    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/google", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XmlHttpRequest" },
         credentials: "include",
-        body: JSON.stringify({ credential }),
+        body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -312,7 +305,11 @@ export default function LoginForm({ onLogin }) {
         saveLastGoogleUser(data.user);
         setLastGoogleUser(readLastGoogleUser());
       }
-      onLoginRef.current?.(data.user);
+      onLoginRef.current?.(data.user, {
+        termsAccepted: data.termsAccepted,
+        iaEnabled: data.iaEnabled,
+        iaMessage: data.iaMessage,
+      });
     } catch (err) {
       logGoogle("error", "Error al llamar /api/auth/google", err);
       setError("Error de red al conectar con Google.");
@@ -320,6 +317,56 @@ export default function LoginForm({ onLogin }) {
       setLoading(false);
     }
   }, []);
+
+  const handleGoogleCredential = useCallback(
+    (response) => {
+      clearTimeout(credentialTimerRef.current);
+      logGoogle("info", "Google respondió con credencial");
+      const credential = String(response?.credential || "").trim();
+      if (!credential) {
+        setError("No se recibió la credencial de Google.");
+        return;
+      }
+      sendGoogleLogin({ credential });
+    },
+    [sendGoogleLogin],
+  );
+
+  // Abre Google desde un elemento propio. Debe llamarse directamente desde un clic.
+  function openGoogleCode({ hint, chooseAccount = false } = {}) {
+    setError("");
+    setSuccess("");
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2) {
+      logGoogle("error", "google.accounts.oauth2 no está disponible");
+      setError("Google aún no está listo. Intenta de nuevo.");
+      return;
+    }
+    logGoogle("info", "Abriendo ventana de Google", { conSugerencia: Boolean(hint) });
+    oauth2
+      .initCodeClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: "openid email profile",
+        ux_mode: "popup",
+        ...(hint ? { login_hint: hint } : {}),
+        ...(chooseAccount ? { select_account: true } : {}),
+        callback: (response) => {
+          if (!response?.code) {
+            logGoogle("error", "Google no devolvió código", response?.error);
+            setError("No se pudo continuar con Google.");
+            return;
+          }
+          sendGoogleLogin({ code: response.code });
+        },
+        error_callback: (err) => {
+          logGoogle("warn", "La ventana de Google falló o se cerró", err?.type);
+          if (err?.type === "popup_failed_to_open") {
+            setError("El navegador bloqueó la ventana de Google. Permite las ventanas emergentes.");
+          }
+        },
+      })
+      .requestCode();
+  }
 
   useEffect(() => {
     if (mode === "reset_password") return;
@@ -401,7 +448,7 @@ export default function LoginForm({ onLogin }) {
             type: "standard",
             size,
             theme: "outline",
-            text: key === "last" ? "continue_with" : mode === "signup" ? "signup_with" : "signin_with",
+            text: mode === "signup" ? "signup_with" : "signin_with",
             shape: "pill",
             locale: "es",
             width,
@@ -419,8 +466,6 @@ export default function LoginForm({ onLogin }) {
         }
       };
 
-      // Solo el tamaño "large" muestra el botón personalizado ("Continuar como ...")
-      renderInto(lastAccessGsiRef.current, "last", "large");
       renderInto(primaryGsiRef.current, "primary", "large");
     },
     [mode, googleReady],
@@ -432,7 +477,7 @@ export default function LoginForm({ onLogin }) {
 
   useEffect(() => {
     if (mode === "reset_password" || !googleReady) return;
-    const targets = [lastAccessGsiRef.current, primaryGsiRef.current].filter(Boolean);
+    const targets = [primaryGsiRef.current].filter(Boolean);
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => renderGsiButtons(false));
     targets.forEach((el) => observer?.observe(el));
@@ -566,7 +611,11 @@ export default function LoginForm({ onLogin }) {
         }
         clearPwdGuardCookie();
         setPwdLockSeconds(0);
-        onLoginRef.current?.(data.user);
+        onLoginRef.current?.(data.user, {
+          termsAccepted: data.termsAccepted,
+          iaEnabled: data.iaEnabled,
+          iaMessage: data.iaMessage,
+        });
       } catch {
         setError("Error de red al conectar con el servidor");
       } finally {
@@ -651,36 +700,43 @@ export default function LoginForm({ onLogin }) {
         {mode !== "reset_password" && (
           <section className="tn-oauth-box">
             {lastGoogleUser && (
-              <div
-                className={`tn-last-access ${lastGoogleUser.picture && !avatarBroken ? "has-avatar" : ""}`}
-                style={getLastAccessStyle(lastGoogleUser.accentColor, lastGoogleUser.picture)}
-              >
-                <div className="tn-last-access-row">
-                <span className="tn-last-access-meta">
-                  {lastGoogleUser.picture && !avatarBroken ? (
-                    <img
-                      src={lastGoogleUser.picture}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="tn-avatar"
-                      onError={() => setAvatarBroken(true)}
-                    />
-                  ) : (
-                    <span className="tn-avatar-fallback">{getInitials(lastGoogleUser.name || lastGoogleUser.email)}</span>
-                  )}
-                  <span className="tn-last-access-text">
-                    <strong>{lastGoogleUser.name || "Cuenta de Google"}</strong>
-                    <small>{lastGoogleUser.email}</small>
+              <>
+                <button
+                  type="button"
+                  className={`tn-last-access ${lastGoogleUser.picture && !avatarBroken ? "has-avatar" : ""}`}
+                  style={getLastAccessStyle(lastGoogleUser.accentColor, lastGoogleUser.picture)}
+                  onClick={() => openGoogleCode({ hint: lastGoogleUser.email })}
+                  disabled={loading || !googleReady}
+                  aria-label={`Continuar con Google como ${lastGoogleUser.email}`}
+                >
+                  <span className="tn-last-access-meta">
+                    {lastGoogleUser.picture && !avatarBroken ? (
+                      <img
+                        src={lastGoogleUser.picture}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="tn-avatar"
+                        onError={() => setAvatarBroken(true)}
+                      />
+                    ) : (
+                      <span className="tn-avatar-fallback">{getInitials(lastGoogleUser.name || lastGoogleUser.email)}</span>
+                    )}
+                    <span className="tn-last-access-text">
+                      <strong>{lastGoogleUser.name || "Cuenta de Google"}</strong>
+                      <small>{lastGoogleUser.email}</small>
+                    </span>
                   </span>
-                </span>
-                <span className="tn-last-pill">Último acceso</span>
-                </div>
-                <div
-                  className="tn-google-btn"
-                  ref={lastAccessGsiRef}
-                  data-disabled={loading ? "true" : undefined}
-                />
-              </div>
+                  <span className="tn-last-pill">Último acceso</span>
+                </button>
+                <button
+                  type="button"
+                  className="tn-other-account"
+                  onClick={() => openGoogleCode({ chooseAccount: true })}
+                  disabled={loading || !googleReady}
+                >
+                  Usar otra cuenta
+                </button>
+              </>
             )}
 
             {!lastGoogleUser && (

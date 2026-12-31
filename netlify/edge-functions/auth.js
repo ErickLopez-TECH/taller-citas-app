@@ -1,4 +1,6 @@
 const COOKIE_NAME = "taller_sb_access";
+// Cambia la versión cuando cambien los términos para volver a pedir aceptación
+const TERMS_VERSION = "2026-12-30";
 const DEFAULT_IA_MESSAGE =
   "Este módulo está temporalmente inactivo por mantenimiento.";
 
@@ -60,6 +62,34 @@ async function resolveRole(supabaseUrl, supabaseAnonKey, token, userId) {
   if (!res.ok) return "cliente";
   const rows = await res.json().catch(() => []);
   return rows[0]?.role === "admin" ? "admin" : "cliente";
+}
+
+// El client_id es público; el secreto solo vive en las variables de entorno
+const DEFAULT_GOOGLE_CLIENT_ID =
+  "704426904588-lfgoma4abufmiqb0fj0cjlqc52254j2a.apps.googleusercontent.com";
+
+async function exchangeGoogleCode(code) {
+  const clientId = Deno.env.get("VITE_GOOGLE_CLIENT_ID") || DEFAULT_GOOGLE_CLIENT_ID;
+  const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  if (!clientSecret) return { error: "Falta GOOGLE_CLIENT_SECRET en el servidor", status: 500 };
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: "postmessage",
+      grant_type: "authorization_code",
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.id_token) {
+    console.error("Intercambio de código con Google falló:", res.status, data.error);
+    return { error: "No se pudo validar el acceso con Google", status: 401 };
+  }
+  return { idToken: data.id_token };
 }
 
 async function linkGoogleProfile({
@@ -169,6 +199,26 @@ async function resolveIaModuleConfig(supabaseUrl, supabaseAnonKey, token) {
   }
 }
 
+async function hasAcceptedTerms(supabaseUrl, serviceRoleKey, userId) {
+  if (!supabaseUrl || !serviceRoleKey || !userId) return false;
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/terms_acceptances?user_id=eq.${encodeURIComponent(userId)}&version=eq.${encodeURIComponent(TERMS_VERSION)}&select=accepted_at&limit=1`,
+      {
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+      },
+    );
+    if (!res.ok) return false;
+    const rows = await res.json().catch(() => []);
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(request) {
   const url = new URL(request.url);
   const isHttps = url.protocol === "https:";
@@ -211,12 +261,10 @@ export default async function handler(request) {
       );
     }
 
-    const role = await resolveRole(
-      supabaseUrl,
-      supabaseAnonKey,
-      data.access_token,
-      data.user.id,
-    );
+    const [role, termsAccepted] = await Promise.all([
+      resolveRole(supabaseUrl, supabaseAnonKey, data.access_token, data.user.id),
+      hasAcceptedTerms(supabaseUrl, supabaseServiceRoleKey, data.user.id),
+    ]);
 
     const cookie = buildCookieHeader(
       encodeURIComponent(data.access_token),
@@ -225,7 +273,7 @@ export default async function handler(request) {
     );
 
     return jsonResponse(
-      { user: { ...data.user, role } },
+      { user: { ...data.user, role }, termsAccepted },
       200,
       { "Set-Cookie": cookie },
     );
@@ -239,7 +287,17 @@ export default async function handler(request) {
       return jsonResponse({ error: "JSON inválido" }, 400);
     }
 
-    const idToken = String(payload?.credential || payload?.id_token || "").trim();
+    let idToken = String(payload?.credential || payload?.id_token || "").trim();
+    const code = String(payload?.code || "").trim();
+    if (!idToken && code) {
+      // Protección CSRF para el flujo de código en ventana emergente
+      if (request.headers.get("x-requested-with") !== "XmlHttpRequest") {
+        return jsonResponse({ error: "Solicitud no permitida" }, 403);
+      }
+      const exchange = await exchangeGoogleCode(code);
+      if (exchange.error) return jsonResponse({ error: exchange.error }, exchange.status);
+      idToken = exchange.idToken;
+    }
     if (!idToken) {
       return jsonResponse({ error: "Token de Google requerido" }, 400);
     }
@@ -292,14 +350,12 @@ export default async function handler(request) {
       googleClaims: claims,
     });
 
-    const role =
-      linkedProfile?.role ||
-      (await resolveRole(
-        supabaseUrl,
-        supabaseAnonKey,
-        data.access_token,
-        data.user.id,
-      ));
+    const [role, termsAccepted] = await Promise.all([
+      linkedProfile?.role
+        ? Promise.resolve(linkedProfile.role)
+        : resolveRole(supabaseUrl, supabaseAnonKey, data.access_token, data.user.id),
+      hasAcceptedTerms(supabaseUrl, supabaseServiceRoleKey, data.user.id),
+    ]);
 
     const cookie = buildCookieHeader(
       encodeURIComponent(data.access_token),
@@ -308,7 +364,7 @@ export default async function handler(request) {
     );
 
     return jsonResponse(
-      { user: { ...data.user, role } },
+      { user: { ...data.user, role }, termsAccepted },
       200,
       { "Set-Cookie": cookie },
     );
@@ -332,9 +388,10 @@ export default async function handler(request) {
     }
 
     const user = await res.json();
-    const [role, iaConfig] = await Promise.all([
+    const [role, iaConfig, termsAccepted] = await Promise.all([
       resolveRole(supabaseUrl, supabaseAnonKey, token, user.id),
       resolveIaModuleConfig(supabaseUrl, supabaseAnonKey, token),
+      hasAcceptedTerms(supabaseUrl, supabaseServiceRoleKey, user.id),
     ]);
 
     return jsonResponse(
@@ -342,6 +399,7 @@ export default async function handler(request) {
         user: { ...user, role },
         iaEnabled: iaConfig.iaEnabled,
         iaMessage: iaConfig.iaMessage,
+        termsAccepted,
       },
       200,
     );
@@ -350,6 +408,45 @@ export default async function handler(request) {
   if (url.pathname.endsWith("/logout") && request.method === "POST") {
     const cookie = buildCookieHeader("", 0, isHttps);
     return jsonResponse({ ok: true }, 200, { "Set-Cookie": cookie });
+  }
+
+  if (url.pathname.endsWith("/terms") && ["GET", "POST"].includes(request.method)) {
+    const token = getCookieValue(request, COOKIE_NAME);
+    if (!token) return jsonResponse({ error: "No autenticado" }, 401);
+    if (!supabaseServiceRoleKey) {
+      return jsonResponse({ error: "Falta SUPABASE_SERVICE_ROLE_KEY en el servidor" }, 500);
+    }
+
+    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` },
+    });
+    if (!userRes.ok) return jsonResponse({ error: "Sesión inválida o expirada" }, 401);
+    const user = await userRes.json();
+
+    const headers = {
+      apikey: supabaseServiceRoleKey,
+      Authorization: `Bearer ${supabaseServiceRoleKey}`,
+      "Content-Type": "application/json",
+    };
+    const table = `${supabaseUrl}/rest/v1/terms_acceptances`;
+
+    if (request.method === "POST") {
+      const res = await fetch(`${table}?on_conflict=user_id,version`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify({ user_id: user.id, version: TERMS_VERSION }),
+      });
+      if (!res.ok) return jsonResponse({ error: "No se pudo guardar la aceptación" }, 500);
+      return jsonResponse({ accepted: true });
+    }
+
+    const res = await fetch(
+      `${table}?user_id=eq.${encodeURIComponent(user.id)}&version=eq.${TERMS_VERSION}&select=accepted_at`,
+      { headers },
+    );
+    if (!res.ok) return jsonResponse({ error: "No se pudo verificar los términos" }, 500);
+    const rows = await res.json();
+    return jsonResponse({ accepted: rows.length > 0 });
   }
 
   return jsonResponse({ error: "Ruta no encontrada" }, 404);

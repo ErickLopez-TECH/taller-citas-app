@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import "../styles/app-shell.css";
 import { TallerBrandHeader } from "./TallerBrandHeader";
+import TermsGate from "./TermsGate";
 import {
   buildInitials,
   getTallerConfig,
@@ -22,6 +23,8 @@ export default function AppShell({
   activeModule,
   onSelectModule,
   onLogout,
+  termsAccepted,
+  onTermsAccepted,
   iaEnabled = true,
   iaMessage = "Este módulo está temporalmente inactivo por mantenimiento.",
   children,
@@ -61,91 +64,93 @@ export default function AppShell({
   }
 
   return (
-    <div className="app-layout">
-      <header className="app-mobile-bar no-print">
-        <button
-          type="button"
-          className="app-menu-btn"
-          aria-expanded={menuOpen}
-          aria-label="Abrir menú de módulos"
-          onClick={() => setMenuOpen((prev) => !prev)}
-        >
-          {menuOpen ? "Cerrar" : "Menú"}
-        </button>
-        <span className="app-brand">{brandName}</span>
-        <span className="ui-badge">
-          {visibleModules.find((m) => m.id === activeModule)?.label || "Citas"}
-        </span>
-      </header>
+    <TermsGate acceptedFromAuth={termsAccepted} onAccepted={onTermsAccepted}>
+      <div className="app-layout">
+        <header className="app-mobile-bar no-print">
+          <button
+            type="button"
+            className="app-menu-btn"
+            aria-expanded={menuOpen}
+            aria-label="Abrir menú de módulos"
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            {menuOpen ? "Cerrar" : "Menú"}
+          </button>
+          <span className="app-brand">{brandName}</span>
+          <span className="ui-badge">
+            {visibleModules.find((m) => m.id === activeModule)?.label || "Citas"}
+          </span>
+        </header>
 
-      <div
-        className={`app-backdrop no-print ${menuOpen ? "is-open" : ""}`}
-        onClick={() => setMenuOpen(false)}
-      />
+        <div
+          className={`app-backdrop no-print ${menuOpen ? "is-open" : ""}`}
+          onClick={() => setMenuOpen(false)}
+        />
 
-      <aside className={`app-sidebar no-print ${menuOpen ? "is-open" : ""}`}>
-        <div className="app-brand">
-          <span className="app-brand-mark">{buildInitials(brandName)}</span>
-          <TallerBrandHeader
-            isAdmin={isAdmin}
-            onNameChange={(nextName) => setBrandName(nextName)}
-          />
-        </div>
+        <aside className={`app-sidebar no-print ${menuOpen ? "is-open" : ""}`}>
+          <div className="app-brand">
+            <span className="app-brand-mark">{buildInitials(brandName)}</span>
+            <TallerBrandHeader
+              isAdmin={isAdmin}
+              onNameChange={(nextName) => setBrandName(nextName)}
+            />
+          </div>
 
-        <nav className="app-nav" aria-label="Módulos del taller">
-          {visibleModules.map((mod) => (
+          <nav className="app-nav" aria-label="Módulos del taller">
+            {visibleModules.map((mod) => (
+              <button
+                key={mod.id}
+                type="button"
+                className={`app-nav-item ${activeModule === mod.id ? "is-active" : ""}`}
+                onClick={() => handleSelect(mod.id)}
+              >
+                {mod.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="app-sidebar-footer">
+            <span className="app-user-email">{user?.email}</span>
             <button
-              key={mod.id}
               type="button"
-              className={`app-nav-item ${activeModule === mod.id ? "is-active" : ""}`}
-              onClick={() => handleSelect(mod.id)}
+              className="ui-btn ui-btn-ghost"
+              onClick={() => setPasswordModalOpen(true)}
             >
-              {mod.label}
+              Cambiar contraseña
             </button>
-          ))}
-        </nav>
+            <button
+              type="button"
+              className="ui-btn ui-btn-ghost"
+              onClick={onLogout}
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </aside>
 
-        <div className="app-sidebar-footer">
-          <span className="app-user-email">{user?.email}</span>
-          <button
-            type="button"
-            className="ui-btn ui-btn-ghost"
-            onClick={() => setPasswordModalOpen(true)}
-          >
-            Cambiar contraseña
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn-ghost"
-            onClick={onLogout}
-          >
-            Cerrar sesión
-          </button>
+        <div className="app-main-wrap">
+          <main className="app-content">{children}</main>
         </div>
-      </aside>
 
-      <div className="app-main-wrap">
-        <main className="app-content">{children}</main>
+        {user && (
+          <Suspense fallback={null}>
+            <TallerChatWidget
+              user={user}
+              iaEnabled={iaEnabled}
+              iaMessage={iaMessage}
+            />
+          </Suspense>
+        )}
+
+        {passwordModalOpen && (
+          <Suspense fallback={null}>
+            <CambiarPasswordModal
+              open={passwordModalOpen}
+              onClose={() => setPasswordModalOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
-
-      {user && (
-        <Suspense fallback={null}>
-          <TallerChatWidget
-            user={user}
-            iaEnabled={iaEnabled}
-            iaMessage={iaMessage}
-          />
-        </Suspense>
-      )}
-
-      {passwordModalOpen && (
-        <Suspense fallback={null}>
-          <CambiarPasswordModal
-            open={passwordModalOpen}
-            onClose={() => setPasswordModalOpen(false)}
-          />
-        </Suspense>
-      )}
-    </div>
+    </TermsGate>
   );
 }
