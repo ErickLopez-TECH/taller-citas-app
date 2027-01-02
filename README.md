@@ -11,29 +11,35 @@
   <code>HttpOnly</code> auth, <code>server.mjs</code> shim, <code>HEALTHCHECK</code> y caché en <code>sessionStorage</code>
 </p>
 
+<!-- Tecnologías -->
 <p>
   <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19 + Vite"/>
   <img src="https://img.shields.io/badge/Runtime-Docker%20%2B%20Node%2022-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker + Node 22"/>
-  <img src="https://img.shields.io/badge/Legacy-Netlify%20Edge%20(Deno)-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Edge"/>
   <img src="https://img.shields.io/badge/Auth%20%26%20DB-Supabase%20%2B%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase + RLS"/>
+  <br/>
   <img src="https://img.shields.io/badge/IA-Agentes%20Modulares-4285F4?style=for-the-badge" alt="Agentes IA"/>
+  <img src="https://img.shields.io/badge/Legacy-Netlify%20Edge%20(Deno)-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Edge"/>
+</p>
+
+<!-- Documentación y QA: cambia la ruta si mueves o renombras los archivos .md -->
+<p>
+  <a href="docs/requerimientos.md"><img src="https://img.shields.io/badge/Documentación-Requerimientos-1E3A8A?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Documentación"/></a>
+  <a href="docs/casos-de-prueba.md"><img src="https://img.shields.io/badge/QA-Casos%20de%20prueba-16A34A?style=for-the-badge&logo=checkmarx&logoColor=white" alt="QA"/></a>
 </p>
 
 <p>
   <a href="#-video-del-sistema"><img src="https://img.shields.io/badge/Ver_video-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Ver_video"/></a>
   <a href="https://github.com/ErickLopez-TECH/taller-citas-app"><img src="https://img.shields.io/badge/Repositorio-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Repositorio"/></a>
   <a href="https://github.com/ErickLopez-TECH/taller-citas-app/fork"><img src="https://img.shields.io/badge/Hacer_fork-6E40C9?style=for-the-badge&logo=git&logoColor=white" alt="Hacer_fork"/></a>
-  <a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Contáctame-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Contáctame"/></a>
-</p>
-
-<p>
-  <a href="docs/casos-de-prueba.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=180&fontSize=34&fontColor=ffffff&fontAlignY=42&descSize=16&descAlignY=68&color=0:064E3B,100:16A34A&text=%F0%9F%A7%AA%20QA&desc=Casos%20de%20prueba%20y%20seguridad" width="49%" alt="QA: casos de prueba y seguridad"/></a>
-  <a href="docs/requerimientos.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=180&fontSize=34&fontColor=ffffff&fontAlignY=42&descSize=16&descAlignY=68&color=0:0F172A,100:2563EB&text=%F0%9F%93%9A%20Docs&desc=Documentaci%C3%B3n%20de%20requerimientos" width="49%" alt="Documentación de requerimientos"/></a>
+  <a href="mailto:ericklopezborge21@gmail.com?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Contáctame-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Contáctame"/></a>
 </p>
 
 </div>
 
 ## 🎬 Video del sistema
+
+<!-- ✏️ CAMBIAR: reemplaza ID_DEL_VIDEO (2 veces) por el ID de tu video de YouTube.
+     Ejemplo: en youtube.com/watch?v=abc123 el ID es abc123 -->
 
 <div align="center">
   <a href="https://www.youtube.com/watch?v=ID_DEL_VIDEO">
@@ -254,6 +260,7 @@ taller-citas-app/
 | [**Clonar**](https://github.com/ErickLopez-TECH/taller-citas-app.git) | Trabajar directamente sobre el repositorio con permisos de escritura |
 | [**Fork**](https://github.com/ErickLopez-TECH/taller-citas-app/fork) | Experimentar en tu cuenta de GitHub y abrir *pull requests* |
 
+
 ```bash
 git clone https://github.com/ErickLopez-TECH/taller-citas-app.git
 cd taller-citas-app
@@ -268,6 +275,7 @@ cp .env.example .env.local     # Linux / PowerShell
 copy .env.example .env.local   # Windows CMD
 ```
 
+<!-- ✏️ RELLENAR: estos datos van en tu archivo .env.local, nunca en este README -->
 ```env
 NODE_ENV=production
 PORT=8888
@@ -432,9 +440,10 @@ Abre `http://localhost:5173` y comprueba que `/api/auth/session` responda JSON (
 | :--: | :--: | :--: |
 | Mejoras y nuevas funciones | Código, diseño o pruebas | Acceso a proyectos |
 
-<a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Escríbeme_por_correo-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Escríbeme_por_correo"/></a>
 
-### 📧 TU_CORREO
+<a href="mailto:ericklopezzborge21@gmail.com?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Escríbeme_por_correo-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Escríbeme_por_correo"/></a>
+
+### 📧 ericklopezzborge21@gmail.com
 
 </div>
 
