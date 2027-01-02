@@ -1,94 +1,39 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,20,24&height=150&section=header&text=TallerNexus&fontSize=44&fontColor=ffffff&fontAlignY=38&desc=Gesti%C3%B3n%20de%20citas%2C%20clientes%20y%20%C3%B3rdenes%20para%20talleres&descSize=14&descAlignY=60&animation=fadeIn" width="100%" alt="TallerNexus"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0F172A,100:1E3A8A&height=180&section=header&text=TallerNexus&fontSize=48&fontColor=ffffff&fontAlignY=38" width="100%" alt="TallerNexus"/>
 
-<p>
-  <a href="docs/casos-de-prueba.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=180&fontSize=34&fontColor=ffffff&fontAlignY=42&descSize=16&descAlignY=68&color=0:064E3B,100:16A34A&text=%F0%9F%A7%AA%20QA&desc=Casos%20de%20prueba%20y%20seguridad" width="49%" alt="QA: casos de prueba y seguridad"/></a>
-  <a href="docs/requerimientos.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=180&fontSize=34&fontColor=ffffff&fontAlignY=42&descSize=16&descAlignY=68&color=0:0F172A,100:2563EB&text=%F0%9F%93%9A%20Docs&desc=Documentaci%C3%B3n%20de%20requerimientos" width="49%" alt="Documentación de requerimientos"/></a>
-</p>
+**Gestión de citas, clientes y órdenes de servicio para talleres**
 
-<a href="https://github.com/ErickLopez-TECH/taller-citas-app">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=3000&pause=900&color=3ECF8E&center=true&vCenter=true&width=600&lines=Citas%2C+clientes+y+%C3%B3rdenes+en+un+solo+lugar;Docker-first+%2B+Supabase+%2B+RLS;Agentes+de+IA+para+tu+taller" width="600" alt="TallerNexus: citas, clientes y órdenes"/>
-</a>
+<img src="https://img.shields.io/badge/React_19-0F172A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19"/> <img src="https://img.shields.io/badge/Node_22-0F172A?style=flat-square&logo=nodedotjs&logoColor=5FA04E" alt="Node 22"/> <img src="https://img.shields.io/badge/Docker-0F172A?style=flat-square&logo=docker&logoColor=2496ED" alt="Docker"/> <img src="https://img.shields.io/badge/Supabase-0F172A?style=flat-square&logo=supabase&logoColor=3ECF8E" alt="Supabase"/>
 
-<p>
-  <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19 + Vite"/>
-  <img src="https://img.shields.io/badge/Runtime-Docker%20%2B%20Node%2022-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker + Node 22"/>
-  <img src="https://img.shields.io/badge/Legacy-Netlify%20Edge%20(Deno)-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Edge"/>
-  <img src="https://img.shields.io/badge/Auth%20%26%20DB-Supabase%20%2B%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase + RLS"/>
-  <img src="https://img.shields.io/badge/IA-Agentes%20Modulares-4285F4?style=for-the-badge" alt="Agentes IA"/>
-</p>
+[Video](#-video-del-sistema) · [Repositorio](https://github.com/ErickLopez-TECH/taller-citas-app) · [Contacto](#contacto-y-colaboración)
 
-<p>
-  <b>Sistema web de citas, clientes y órdenes con arquitectura Docker-first, cookies seguras y capa de agentes</b><br/>
-  <code>HttpOnly</code> auth, <code>server.mjs</code> shim, <code>HEALTHCHECK</code> y caché en <code>sessionStorage</code>
-</p>
-
-<p>
-  <a href="#-video-del-sistema"><img src="https://img.shields.io/badge/Ver_video-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Ver_video"/></a>
-  <a href="https://github.com/ErickLopez-TECH/taller-citas-app"><img src="https://img.shields.io/badge/Repositorio-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Repositorio"/></a>
-  <a href="https://github.com/ErickLopez-TECH/taller-citas-app/fork"><img src="https://img.shields.io/badge/Hacer_fork-6E40C9?style=for-the-badge&logo=git&logoColor=white" alt="Hacer_fork"/></a>
-  <a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Contáctame-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Contáctame"/></a>
-</p>
-
-<h3>📬 ¿Ideas o ganas de participar? Escríbeme</h3>
-<h3><a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar">TU_CORREO</a></h3>
+<a href="docs/requerimientos.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=110&fontSize=44&fontColor=ffffff&fontAlignY=54&color=1E3A8A&text=Requerimientos" width="40%" alt="Documentación de requerimientos"/></a>
+<a href="docs/casos-de-prueba.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=110&fontSize=44&fontColor=ffffff&fontAlignY=54&color=14532D&text=Pruebas%20QA" width="40%" alt="Casos de prueba QA"/></a>
 
 </div>
 
----
-
 ## 🎬 Video del sistema
-
-
 
 <div align="center">
   <a href="https://www.youtube.com/watch?v=ID_DEL_VIDEO">
     <img src="https://img.youtube.com/vi/ID_DEL_VIDEO/maxresdefault.jpg" width="100%" alt="▶ Ver demostración de TallerNexus"/>
   </a>
-  <p><b>▶ Haz clic en la imagen para ver la demostración</b></p>
 </div>
-
----
-
-<table>
-  <tr>
-    <td align="center" width="25%"><h3>📅</h3><b>Citas</b><br/>Agenda y disponibilidad</td>
-    <td align="center" width="25%"><h3>🔧</h3><b>Órdenes</b><br/>Servicios y reportes</td>
-    <td align="center" width="25%"><h3>🔐</h3><b>Seguridad</b><br/>HttpOnly, OTP y RLS</td>
-    <td align="center" width="25%"><h3>🤖</h3><b>Agentes IA</b><br/>Recepción y órdenes</td>
-  </tr>
-</table>
-
-## 📚 Documentación
-
-| Documento | Contenido | Abrir |
-| :-- | :-- | :--: |
-| 📋 **Requerimientos** | Especificación v1.1: funcionales, no funcionales, reglas de negocio e interfaz | [**Ver →**](docs/requerimientos.md) |
-| 🧪 **Casos de prueba QA** | Suite v1.2: pruebas funcionales, seguridad y criterios de salida | [**Ver →**](docs/casos-de-prueba.md) |
-
----
 
 ## Contenido
 
-1. [Resumen ejecutivo](#resumen-ejecutivo)
-2. [Componentes del sistema](#componentes-del-sistema)
-3. [Compatibilidad por entorno](#compatibilidad-por-entorno)
-4. [Modelo de dominio](#modelo-de-dominio)
-5. [Flujo de ejecución de una consulta](#flujo-de-ejecución-de-una-consulta)
-6. [Arquitectura por capas](#arquitectura-por-capas)
-7. [Estructura del proyecto](#estructura-del-proyecto)
-8. [Obtener el proyecto: clonar o hacer fork](#obtener-el-proyecto-clonar-o-hacer-fork)
-9. [Configuración del entorno](#configuración-del-entorno)
-10. [Requisitos y ejecución](#requisitos-y-ejecución)
-11. [Integración de agentes de IA](#integración-de-agentes-de-ia)
-12. [Solución de problemas](#solución-de-problemas)
-13. [Roadmap de desarrollo](#roadmap-de-desarrollo)
-14. [Cómo contribuir](#cómo-contribuir)
-15. [Contacto y colaboración](#contacto-y-colaboración)
-16. [Equipo de desarrollo](#equipo-de-desarrollo)
+<div align="center">
 
----
+| Producto | Arquitectura | Puesta en marcha | Proyecto |
+| :-- | :-- | :-- | :-- |
+| [Resumen ejecutivo](#resumen-ejecutivo) | [Modelo de dominio](#modelo-de-dominio) | [Clonar o hacer fork](#obtener-el-proyecto-clonar-o-hacer-fork) | [Agentes de IA](#integración-de-agentes-de-ia) |
+| [Componentes del sistema](#componentes-del-sistema) | [Flujo de una consulta](#flujo-de-ejecución-de-una-consulta) | [Configuración del entorno](#configuración-del-entorno) | [Roadmap de desarrollo](#roadmap-de-desarrollo) |
+| [Compatibilidad por entorno](#compatibilidad-por-entorno) | [Arquitectura por capas](#arquitectura-por-capas) | [Requisitos y ejecución](#requisitos-y-ejecución) | [Cómo contribuir](#cómo-contribuir) |
+|  | [Estructura del proyecto](#estructura-del-proyecto) | [Solución de problemas](#solución-de-problemas) | [Contacto y colaboración](#contacto-y-colaboración) |
+|  |  |  | [Equipo de desarrollo](#equipo-de-desarrollo) |
+
+</div>
 
 ## Resumen ejecutivo
 
@@ -101,8 +46,6 @@
 - **Lecturas ágiles** con caché en `sessionStorage` (TTL de 3 minutos) e invalidación tras cada mutación, sin usar `localStorage` para datos sensibles.
 - **Compatibilidad controlada** con los handlers de `netlify/edge-functions/`; `dev-edge.mjs` y `netlify.toml` quedan como legado.
 - **Agentes especializados** (recepción, órdenes, disponibilidad y reportes) con herramientas controladas y validación de roles.
-
----
 
 ## Componentes del sistema
 
@@ -117,8 +60,6 @@
 | **Supabase & RLS** | Autenticación, políticas por fila y operaciones privilegiadas en servidor | Auth, RLS, `SUPABASE_SERVICE_ROLE_KEY` |
 | **Capa de agentes (IA)** | Tareas asistidas: recepción, cotización y resumen de órdenes | Agente coordinador, tools HTTP/DB, control de rol |
 
----
-
 ## Compatibilidad por entorno
 
 | Funcionalidad | Linux (Debian / Crostini) | Windows (PowerShell) | Windows (CMD) |
@@ -128,8 +69,6 @@
 | Runner legado `dev-edge.mjs` (`8787`) | ✅ | ✅ | ✅ |
 | Despliegue Edge en Netlify (legado) | ✅ | ✅ | ✅ |
 | Subagente / servicio Python | ✅ | ✅ | ✅ |
-
----
 
 ## Modelo de dominio
 
@@ -164,8 +103,6 @@ erDiagram
     }
 ```
 
----
-
 ## Flujo de ejecución de una consulta
 
 ```mermaid
@@ -181,8 +118,6 @@ flowchart TD
     G --> I
 ```
 
----
-
 ## Arquitectura por capas
 
 ```text
@@ -197,9 +132,10 @@ flowchart TD
 └───────────────────────┴──────────────────────┘
 ```
 
----
-
 ## Estructura del proyecto
+
+<details>
+<summary><b>Ver árbol de carpetas</b></summary>
 
 ```text
 taller-citas-app/
@@ -233,7 +169,7 @@ taller-citas-app/
 └── vite.config.js
 ```
 
----
+</details>
 
 ## Obtener el proyecto: clonar o hacer fork
 
@@ -246,8 +182,6 @@ taller-citas-app/
 git clone https://github.com/ErickLopez-TECH/taller-citas-app.git
 cd taller-citas-app
 ```
-
----
 
 ## Configuración del entorno
 
@@ -275,6 +209,9 @@ PORT_EDGE=8787   # solo runner legado
 
 - **Google OAuth:** autoriza `http://127.0.0.1:8888` y su callback en Google Cloud Console.
 - **Supabase:** las políticas RLS y las llaves se gestionan en el proyecto de Supabase.
+
+<details>
+<summary><b>Archivos <code>.dockerignore</code> y <code>.gitignore</code> recomendados</b></summary>
 
 **`.dockerignore` recomendado**
 
@@ -312,7 +249,7 @@ dist-ssr
 !.vscode/extensions.json
 ```
 
----
+</details>
 
 ## Requisitos y ejecución
 
@@ -356,8 +293,6 @@ npm run dev
 
 Abre `http://localhost:5173` y comprueba que `/api/auth/session` responda JSON (no HTML).
 
----
-
 ## Integración de agentes de IA
 
 Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes) sin romper la seguridad de **TallerNexus**:
@@ -369,9 +304,10 @@ Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes
   - `root_agent`: decide si responde, invoca una tool o pide confirmación humana antes de modificar registros.
 - **Trazabilidad:** registra qué tool se invocó, qué usuario la usó y cuándo; invalida `sessionStorage` si hubo cambios.
 
----
-
 ## Solución de problemas
+
+<details>
+<summary><b>Ver problemas frecuentes y soluciones</b></summary>
 
 | Problema | Causa probable | Solución |
 | :-- | :-- | :-- |
@@ -385,7 +321,7 @@ Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes
 | `Cannot find module .../auth-login.js` | Nombre de archivo desactualizado | Mapea `/api/auth/login` a `./netlify/edge-functions/auth.js` |
 | `Invalid API key` | Clave incorrecta, truncada o con `CRLF` | Verifica la `service_role` del proyecto, guarda en `LF` y reinicia |
 
----
+</details>
 
 ## Roadmap de desarrollo
 
@@ -398,8 +334,6 @@ Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes
 | 5 | **Agentes de IA** | `/api/agent/*` con tools de lectura, guardrails y confirmación de escritura |
 | 6 | **Hardening y deploy** | Auditoría de secretos, rotación de llaves y despliegue |
 
----
-
 ## Cómo contribuir
 
 1. Haz [**fork**](https://github.com/ErickLopez-TECH/taller-citas-app/fork) y crea una rama: `git checkout -b feat/agente-recepcion`.
@@ -407,40 +341,12 @@ Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes
 3. Confirma que no haya secretos ni archivos `.env*` en el diff.
 4. Abre un **Pull Request** describiendo el impacto en Docker, auth, caché o agentes.
 
----
-
 ## Contacto y colaboración
 
-<div align="center">
-
-### 🚀 ¡Construyamos TallerNexus juntos!
-
-| 💡 Proponer ideas | 🤝 Participar en proyectos | 🔑 Solicitar ingreso |
-| :--: | :--: | :--: |
-| Mejoras y nuevas funciones | Código, diseño o pruebas | Acceso a proyectos |
-
-<a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Escríbeme_por_correo-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Escríbeme_por_correo"/></a>
-
-### 📧 TU_CORREO
-
-</div>
-
----
+¿Tienes ideas, quieres participar o solicitar ingreso a un proyecto? Escribe a <a href="mailto:TU_CORREO">TU_CORREO</a>.
 
 ## Equipo de desarrollo
 
-<div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=rect&color=gradient&customColorList=6,11,20&height=3" width="100%" />
-</div>
-
-<div align="center">
-
-| Desarrollador | Rol | Responsabilidades clave | Repositorio |
-| :--- | :--- | :--- | :---: |
-| **Erick Lopez** | Arquitecto de software y líder técnico | Arquitectura full-stack, Docker/shim Node, seguridad Edge/Supabase e integración de agentes | [![GitHub](https://img.shields.io/badge/GitHub-Perfil-24292F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ErickLopez-TECH) |
-
-</div>
-
-<div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=rect&color=gradient&customColorList=6,11,20&height=3" width="100%" />
-</div>
+| Desarrollador | Rol | Perfil |
+| :-- | :-- | :--: |
+| **Erick Lopez** | Arquitecto de software y líder técnico | [GitHub](https://github.com/ErickLopez-TECH) |
