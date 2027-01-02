@@ -1,0 +1,15 @@
+services:
+  taller-nexus:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taller-nexus-app
+    ports:
+      - "8888:8888"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "8888"
+    restart: unless-stopped

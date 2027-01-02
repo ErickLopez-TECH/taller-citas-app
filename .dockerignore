@@ -1,0 +1,19 @@
+# Dependencias y builds locales
+node_modules/
+dist/
+.netlify/
+coverage/
+
+# Control de versiones y entorno local
+.git/
+.github/
+.env
+.env.*
+!.env.example
+
+# Archivos temporales, logs y editor
+*.log
+
+npm-debug.log*
+.vscode/
+.DS_Store

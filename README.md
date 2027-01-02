@@ -1,19 +1,37 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,20,24&height=150&section=header&text=TallerNexus&fontSize=44&fontColor=ffffff&fontAlignY=38&desc=Plataforma%20de%20gesti%C3%B3n%2C%20Edge%20Functions%2C%20Supabase%20e%20integraci%C3%B3n%20de%20agentes%20IA&descSize=15&descAlignY=60&animation=fadeIn" width="100%"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,20,24&height=150&section=header&text=TallerNexus&fontSize=44&fontColor=ffffff&fontAlignY=38&desc=Gesti%C3%B3n%20de%20citas%2C%20clientes%20y%20%C3%B3rdenes%20para%20talleres&descSize=14&descAlignY=60&animation=fadeIn" width="100%" alt="TallerNexus"/>
 
 <p>
-  <img src="https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" />
-  <img src="https://img.shields.io/badge/Backend-Netlify%20Edge%20(Deno)-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" />
-  <img src="https://img.shields.io/badge/Auth%20%26%20DB-Supabase%20%2B%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" />
-  <img src="https://img.shields.io/badge/IA-Agentes%20Modulares-4285F4?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19 + Vite"/>
+  <img src="https://img.shields.io/badge/Runtime-Docker%20%2B%20Node%2022-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker + Node 22"/>
+  <img src="https://img.shields.io/badge/Legacy-Netlify%20Edge%20(Deno)-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Edge"/>
+  <img src="https://img.shields.io/badge/Auth%20%26%20DB-Supabase%20%2B%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase + RLS"/>
+  <img src="https://img.shields.io/badge/IA-Agentes%20Modulares-4285F4?style=for-the-badge" alt="Agentes IA"/>
 </p>
 
 <p>
-  <b>Sistema web de citas, clientes y órdenes con cookies seguras, desarrollo local sin créditos y capa de agentes</b><br/>
-  <code>HttpOnly</code> auth, caché en <code>sessionStorage</code>, runner <code>dev-edge.mjs</code> y orquestación agéntica
+  <b>Sistema web de citas, clientes y órdenes con arquitectura Docker-first, cookies seguras y capa de agentes</b><br/>
+  <code>HttpOnly</code> auth, <code>server.mjs</code> shim, <code>HEALTHCHECK</code> y caché en <code>sessionStorage</code>
 </p>
 
+</div>
+
+---
+
+## 🎬 Video del sistema
+
+<!--
+  1. Reemplaza ID_DEL_VIDEO (2 veces) por el ID de tu video de YouTube.
+  2. Alternativa sin YouTube: edita este README en GitHub, arrastra tu .mp4
+     y deja la URL generada sola en una línea, en lugar del bloque de abajo.
+-->
+
+<div align="center">
+  <a href="https://www.youtube.com/watch?v=ID_DEL_VIDEO">
+    <img src="https://img.youtube.com/vi/ID_DEL_VIDEO/maxresdefault.jpg" width="100%" alt="▶ Ver demostración de TallerNexus"/>
+  </a>
+  <p><b>▶ Haz clic en la imagen para ver la demostración</b></p>
 </div>
 
 ---
@@ -40,27 +58,30 @@
 
 ## Resumen ejecutivo
 
-**TallerNexus** (`taller-citas-app`) es una aplicación web modular construida con **React + Vite** en el frontend, **Netlify Edge Functions** como capa API y **Supabase** para identidad y persistencia con **Row Level Security (RLS)**, diseñada para incorporar una **capa de agentes de IA** sin exponer secretos al navegador.
+**TallerNexus** (`taller-citas-app`) es una aplicación web modular con **React 19 + Vite** en el frontend, un **runtime Docker-first en Node 22** (`server.mjs` adapta los handlers heredados de Netlify Edge) y **Supabase** para identidad y persistencia con **Row Level Security (RLS)**. Está diseñada para incorporar una **capa de agentes de IA** sin exponer secretos al navegador.
 
 **Objetivos**
 
-- Proteger la sesión con cookie `HttpOnly`, `Secure` (en HTTPS) y `SameSite=Lax` (`taller_sb_access`), evitando tokens accesibles desde JavaScript.
-- Mantener lecturas ágiles con caché en `sessionStorage` (TTL de 3 minutos) e invalidación inmediata tras mutaciones, sin depender de `localStorage` para datos sensibles.
-- Reproducir el entorno Edge en local con `dev-edge.mjs` y proxy en Vite para iterar sin consumir créditos de build en Netlify.
-- Preparar la integración de agentes especializados (diagnóstico, agenda, clientes y reportes) conectados a herramientas controladas y validación de roles.
+- **Paridad de entorno** entre el equipo y CI mediante `Dockerfile` multi-stage, `docker-compose.yml` y `.dockerignore`, en `http://127.0.0.1:8888`.
+- **Sesión protegida** con cookie `taller_sb_access` (`HttpOnly`, `Secure` en HTTPS y `SameSite=Lax`), sin tokens accesibles desde JavaScript.
+- **Lecturas ágiles** con caché en `sessionStorage` (TTL de 3 minutos) e invalidación tras cada mutación, sin usar `localStorage` para datos sensibles.
+- **Compatibilidad controlada** con los handlers de `netlify/edge-functions/`; `dev-edge.mjs` y `netlify.toml` quedan como legado.
+- **Agentes especializados** (recepción, órdenes, disponibilidad y reportes) con herramientas controladas y validación de roles.
 
 ---
 
 ## Componentes del sistema
 
-| Componente | Descripción funcional | Elementos principales |
+| Componente | Función | Elementos principales |
 | :-- | :-- | :-- |
-| **Frontend SPA** | Interfaz de citas, clientes, órdenes, reportes y cambio de contraseña. | `AppShell.jsx`, `CitasPanel.jsx`, `ClientesPanel.jsx`, `authApi.js` |
-| **Caché de lectura** | Reduce llamadas repetidas en sesión y se limpia tras operaciones de escritura. | `sessionStorage`, TTL 3 min, invalidación post-mutación |
-| **Edge Functions** | Endpoints de autenticación, agenda, disponibilidad y administración. | `auth.js`, `citas.js`, `clientes.js`, `disponibilidad.js`, `password.js` |
-| **Runner local** | Servidor Node que carga `.env.local` y expone handlers Edge en `127.0.0.1:8787`. | `dev-edge.mjs`, polyfills `Deno.env` / `Netlify.env` |
-| **Supabase & RLS** | Autenticación, políticas por fila y operaciones privilegiadas en servidor. | Auth, RLS, `SUPABASE_SERVICE_ROLE_KEY` |
-| **Capa de agentes (IA)** | Orquestación de tareas asistidas (recepción, cotización, resumen de órdenes). | Agente coordinador, tools HTTP/DB, control de rol |
+| **Frontend SPA** | Citas, clientes, órdenes, reportes, OTP y cambio de contraseña | `App.jsx`, `AppShell.jsx`, `CitasPanel.jsx`, `ClientesPanel.jsx`, `authApi.js` |
+| **Caché de lectura** | Reduce llamadas repetidas y se limpia tras cada escritura | `sessionStorage`, TTL 3 min, invalidación post-mutación |
+| **Shim HTTP / Runtime** | Sirve `dist/`, expone `/api/health` y adapta handlers Edge | `server.mjs`, polyfills `Deno.env` / `Netlify.env`, reenvío de `Set-Cookie` |
+| **Contenedor Docker** | Build multi-stage, usuario no-root y chequeo de salud | `Dockerfile`, `docker-compose.yml`, `.dockerignore` |
+| **Handlers heredados** | Auth, Google OAuth, agenda, órdenes, OTP y chat | `netlify/edge-functions/*.js` |
+| **Runner legado** | Pruebas locales sin Docker en `127.0.0.1:8787` | `dev-edge.mjs`, `netlify.toml` |
+| **Supabase & RLS** | Autenticación, políticas por fila y operaciones privilegiadas en servidor | Auth, RLS, `SUPABASE_SERVICE_ROLE_KEY` |
+| **Capa de agentes (IA)** | Tareas asistidas: recepción, cotización y resumen de órdenes | Agente coordinador, tools HTTP/DB, control de rol |
 
 ---
 
@@ -68,9 +89,10 @@
 
 | Funcionalidad | Linux (Debian / Crostini) | Windows (PowerShell) | Windows (CMD) |
 | :-- | :--: | :--: | :--: |
-| Frontend Vite + proxy `/api` | ✅ | ✅ | ✅ |
-| Runner local `dev-edge.mjs` (Node) | ✅ | ✅ | ✅ |
-| Despliegue Edge en Netlify | ✅ | ✅ | ✅ |
+| Docker Compose (`8888`) + `server.mjs` | ✅ | ✅ | ✅ |
+| Frontend Vite (`npm run dev` / `build`) | ✅ | ✅ | ✅ |
+| Runner legado `dev-edge.mjs` (`8787`) | ✅ | ✅ | ✅ |
+| Despliegue Edge en Netlify (legado) | ✅ | ✅ | ✅ |
 | Subagente / servicio Python (opcional) | ✅ | ✅ | ✅ |
 
 ---
@@ -79,13 +101,13 @@
 
 ```mermaid
 erDiagram
-    USUARIO       ||--o{ SESION         : "inicia"
-    USUARIO       ||--o{ CITA           : "agenda_o_atiende"
-    CLIENTE       ||--o{ CITA           : "solicita"
-    CITA          ||--o{ ORDEN_SERVICIO : "genera"
-    EDGE_FUNCTION ||--|| SUPABASE_AUTH  : "valida_cookie"
-    EDGE_FUNCTION }o--o{ AGENTE_IA      : "delega_consulta"
-    AGENTE_IA     }o--o{ TOOL           : "invoca"
+    USUARIO   ||--o{ SESION         : "inicia"
+    USUARIO   ||--o{ CITA           : "agenda_o_atiende"
+    CLIENTE   ||--o{ CITA           : "solicita"
+    CITA      ||--o{ ORDEN_SERVICIO : "genera"
+    EDGE_SHIM ||--|| SUPABASE_AUTH  : "valida_cookie"
+    EDGE_SHIM }o--o{ AGENTE_IA      : "delega_consulta"
+    AGENTE_IA }o--o{ TOOL           : "invoca"
 
     USUARIO {
         string id
@@ -116,12 +138,12 @@ erDiagram
 flowchart TD
     A[Usuario en React / Vite] --> B{¿Lectura en caché válida?}
     B -- Sí --> C[Responde desde sessionStorage TTL 3m]
-    B -- No --> D[Fetch /api/* con cookie HttpOnly]
-    D --> E[Proxy Vite en dev / Netlify Edge en prod]
-    E --> F[Verifica sesión y rol en servidor]
+    B -- No --> D["Fetch /api/* con cookie HttpOnly"]
+    D --> E[server.mjs en Docker 127.0.0.1:8888]
+    E --> F[Adapta Request/Response y verifica sesión y rol]
     F -- Mutación --> G[Ejecuta en Supabase e invalida caché]
     F -- Asistente IA --> H[Enruta a agente especializado con tools]
-    H --> I[Devuelve respuesta auditada al UI]
+    H --> I[Devuelve respuesta auditada a la UI]
     G --> I
 ```
 
@@ -130,15 +152,15 @@ flowchart TD
 ## Arquitectura por capas
 
 ```text
-┌───────────────────────────────────────────────────────────────────┐
-│        CLIENTE WEB  (React + Vite · sessionStorage TTL 3m)        │  UI, formularios y caché
-├───────────────────────────────────────────────────────────────────┤
-│        PUENTE API   (Vite Proxy en local / Netlify CDN en prod)   │  Mismo origen / cookies
-├───────────────────────────────────────────────────────────────────┤
-│        EDGE LAYER   (auth · citas · clientes · disponibilidad)    │  Validación de rol y RLS
-├─────────────────────────────────┬─────────────────────────────────┤
-│     SUPABASE (Auth + Postgres)  │   CAPA DE AGENTES (Opcional)    │  Datos / Asistente & Tools
-└─────────────────────────────────┴─────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│ CLIENTE WEB   React 19 + Vite                │  UI, formularios y caché
+├──────────────────────────────────────────────┤
+│ SHIM HTTP     server.mjs (Node 22, :8888)    │  dist/, /api/health, cookies
+├──────────────────────────────────────────────┤
+│ HANDLERS      auth, citas, clientes, órdenes │  Validación de rol y RLS
+├───────────────────────┬──────────────────────┤
+│ SUPABASE              │ AGENTES (opcional)   │  Datos / Asistente y tools
+└───────────────────────┴──────────────────────┘
 ```
 
 ---
@@ -149,20 +171,30 @@ flowchart TD
 taller-citas-app/
 ├── netlify/
 │   └── edge-functions/
-│       ├── auth.js             # Login, sesión y logout (/api/auth/*)
+│       ├── auth.js             # Login, Google OAuth, sesión y logout
 │       ├── citas.js            # Gestión de citas
 │       ├── clientes.js         # Alta/consulta admin (usa service_role)
 │       ├── disponibilidad.js   # Horarios disponibles
-│       └── password.js         # Cambio de contraseña revalidado
+│       ├── ordenes.js          # Órdenes de servicio
+│       ├── otp-request.js      # Solicitud de OTP
+│       ├── otp-verify.js       # Verificación de OTP
+│       ├── password.js         # Cambio de contraseña revalidado
+│       ├── reportes.js         # Reportes operativos
+│       └── taller-chat.js      # Asistente / chat del taller
 ├── src/
 │   ├── components/             # AppShell, CitasPanel, ClientesPanel, LoginForm
 │   ├── services/               # authApi.js y clientes HTTP
 │   └── styles/                 # Estilos base y shell
-├── agents/                     # (Opcional) Agentes / herramientas IA
+├── agents/                     # (Opcional) Agentes y herramientas IA
+├── .dockerignore               # Excluye secretos y .git del build
+├── .env.example                # Plantilla de variables sin secretos
 ├── .env.local                  # Variables locales (no versionar)
 ├── .gitignore
-├── dev-edge.mjs                # Runner local de Edge Functions
-├── netlify.toml
+├── Dockerfile                  # Multi-stage, no-root, HEALTHCHECK
+├── docker-compose.yml          # Orquestación en puerto 8888
+├── server.mjs                  # Shim HTTP principal
+├── dev-edge.mjs                # Runner legado (8787)
+├── netlify.toml                # Configuración heredada
 ├── package.json
 └── vite.config.js
 ```
@@ -173,8 +205,8 @@ taller-citas-app/
 
 | Opción | Cuándo usarla |
 | :-- | :-- |
-| **Clonar** | Trabajar directamente sobre el repositorio con permisos de escritura. |
-| **Fork** | Experimentar en tu propia cuenta de GitHub y abrir *pull requests*. |
+| **Clonar** | Trabajar directamente sobre el repositorio con permisos de escritura |
+| **Fork** | Experimentar en tu cuenta de GitHub y abrir *pull requests* |
 
 ```bash
 git clone https://github.com/<usuario>/taller-citas-app.git
@@ -185,13 +217,47 @@ cd taller-citas-app
 
 ## Configuración del entorno
 
-Crea **`.env.local`** en la raíz del proyecto (nunca subas claves `service_role` ni archivos `.env*` a Git).
+Copia `.env.example` a `.env.local` en la raíz del proyecto.
+
+```bash
+cp .env.example .env.local     # Linux / PowerShell
+copy .env.example .env.local   # Windows CMD
+```
 
 ```env
+NODE_ENV=production
+PORT=8888
 SUPABASE_URL=https://tu-proyecto.supabase.co
 SUPABASE_ANON_KEY=tu_anon_key_publica
 SUPABASE_SERVICE_ROLE_KEY=tu_service_role_key_solo_servidor
-PORT_EDGE=8787
+GOOGLE_CLIENT_ID=tu_google_client_id
+GOOGLE_CLIENT_SECRET=tu_google_client_secret
+PORT_EDGE=8787   # solo runner legado
+```
+
+> ⚠️ Nunca subas a Git la clave `service_role` ni archivos `.env*` con secretos.
+
+**Fuera de Docker**
+
+- **Google OAuth:** autoriza `http://127.0.0.1:8888` y su callback en Google Cloud Console.
+- **Supabase:** las políticas RLS y las llaves se gestionan en el proyecto de Supabase.
+
+**`.dockerignore` recomendado**
+
+```gitignore
+node_modules/
+dist/
+.netlify/
+coverage/
+.git/
+.github/
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+.vscode/
+.DS_Store
 ```
 
 **`.gitignore` recomendado**
@@ -216,30 +282,58 @@ dist-ssr
 
 ## Requisitos y ejecución
 
-1. **Terminal 1 — Runner local de Edge**
-   ```bash
-   node dev-edge.mjs
-   ```
-   *Verificación:* muestra `Local edge runner en http://127.0.0.1:8787`.
+**Requisitos:** Docker con Docker Compose. Node 22 para ejecutar fuera del contenedor.
 
-2. **Terminal 2 — Frontend Vite (con proxy `/api` solo en `serve`)**
-   ```bash
-   npm run dev
-   ```
-   *Verificación:* abre `http://localhost:5173` y comprueba que `/api/auth/session` responda JSON (no HTML).
+**1. Validar y levantar**
+
+```bash
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+```
+
+El servicio `taller-nexus-app` debe figurar `Up` (`healthy`) en `127.0.0.1:8888`.
+
+**2. Comprobar salud**
+
+```bash
+curl -sf http://127.0.0.1:8888/api/health
+```
+
+Respuesta esperada:
+
+```json
+{"ok":true,"runtime":"node-docker","port":8888}
+```
+
+**3. Ejecución heredada sin Docker (solo referencia)**
+
+Terminal 1, runner local de Edge en `http://127.0.0.1:8787`:
+
+```bash
+node dev-edge.mjs
+```
+
+Terminal 2, frontend Vite con proxy `/api`:
+
+```bash
+npm run dev
+```
+
+Abre `http://localhost:5173` y comprueba que `/api/auth/session` responda JSON (no HTML).
 
 ---
 
 ## Integración de agentes de IA
 
-Para sumar asistentes (por ejemplo, redactar notas de recepción, consultar disponibilidad o resumir órdenes) sin romper la seguridad de **TallerNexus**:
+Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes) sin romper la seguridad de **TallerNexus**:
 
-- **Regla de oro:** el agente **no** recibe `SUPABASE_SERVICE_ROLE_KEY` ni accede directo a tablas sensibles; opera mediante endpoints/tools autenticados que respetan el rol del usuario.
-- **Separación de responsabilidades:**
-  - `agente_recepcion`: propone horarios consultando disponibilidad y valida datos de cita.
+- **Regla de oro:** el agente **no** recibe `SUPABASE_SERVICE_ROLE_KEY` ni accede directo a tablas sensibles; opera con endpoints autenticados que respetan el rol del usuario.
+- **Responsabilidades:**
+  - `agente_recepcion`: propone horarios según disponibilidad y valida datos de la cita.
   - `agente_ordenes`: resume historial de servicio y checklists técnicos.
-  - `root_agent` / router: decide si responder directo, invocar una tool o pedir confirmación humana antes de mutar registros.
-- **Trazabilidad:** registra qué tool se invocó, con qué usuario y cuándo invalidar `sessionStorage` si hubo cambios.
+  - `root_agent`: decide si responde, invoca una tool o pide confirmación humana antes de modificar registros.
+- **Trazabilidad:** registra qué tool se invocó, qué usuario la usó y cuándo; invalida `sessionStorage` si hubo cambios.
 
 ---
 
@@ -247,32 +341,37 @@ Para sumar asistentes (por ejemplo, redactar notas de recepción, consultar disp
 
 | Problema | Causa probable | Solución |
 | :-- | :-- | :-- |
-| `Not found (local edge)` | Ruta ausente en `routes` de `dev-edge.mjs` | Agrega el path exacto apuntando al handler en `netlify/edge-functions/` y reinicia |
-| `Cannot find module .../auth-login.js` | Nombre de archivo desactualizado | Mapea `/api/auth/login` hacia `./netlify/edge-functions/auth.js` |
-| `Faltan variables de servidor` | Falta `SUPABASE_SERVICE_ROLE_KEY` en `.env.local` | Agrégala (sin `VITE_`) y reinicia `node dev-edge.mjs` |
-| `Invalid API key` | Clave incorrecta, truncada o con `CRLF` | Verifica `service_role` del mismo proyecto, guarda en `LF` y reinicia el runner |
-| Cookie no persiste en `http://localhost` | Atributo `Secure` forzado sin HTTPS | Condiciona `; Secure` a `protocol === "https:"` |
+| Contenedor sale con `code 137` | Falta de memoria (común en builds o Crostini) | Revisa `docker stats`, libera memoria y valida `restart: unless-stopped` |
+| `403 Forbidden` en estáticos | Ruta fuera de `dist/` | Verifica que la ruta pertenezca al bundle compilado |
+| `Not found` o `500` en `/api/*` | Ruta ausente o duplicada en `server.mjs` | Deduplica el mapeo a `netlify/edge-functions/*.js` y reconstruye |
+| Error de callback en Google OAuth | Origen no autorizado o cookies incompletas | Autoriza el origen en Google Cloud Console y revisa `auth.js` |
+| `Faltan variables de servidor` | Falta `SUPABASE_SERVICE_ROLE_KEY` | Agrégala a `.env.local` (sin `VITE_`) y ejecuta `docker compose up -d` |
+| Cookie no persiste en `http://localhost` | `Secure` forzado sin HTTPS | Agrega `; Secure` solo si el protocolo es `https:` |
+| `Not found (local edge)` | Ruta ausente en `routes` de `dev-edge.mjs` | Agrega el path apuntando a su handler y reinicia |
+| `Cannot find module .../auth-login.js` | Nombre de archivo desactualizado | Mapea `/api/auth/login` a `./netlify/edge-functions/auth.js` |
+| `Invalid API key` | Clave incorrecta, truncada o con `CRLF` | Verifica la `service_role` del proyecto, guarda en `LF` y reinicia |
 
 ---
 
 ## Roadmap de desarrollo
 
 | # | Etapa | Resultado esperado |
-| :-: | :-- | :-- |
-| 1️⃣ | **Base Auth & Edge** | Login/logout con `taller_sb_access`, `password.js` y RLS activos |
-| 2️⃣ | **Flujo local sin créditos** | `.env.local` + `dev-edge.mjs` + proxy condicional en `vite.config.js` |
-| 3️⃣ | **Caché segura** | `sessionStorage` (3 min) con invalidación en altas/ediciones/bajas |
-| 4️⃣ | **Integración de agentes** | Endpoint `/api/agent/*` con tools de lectura, guardrails y confirmación de escritura |
-| 5️⃣ | **Hardening y deploy** | Auditoría de secretos, rotación de llaves y despliegue en Netlify |
+| :--: | :-- | :-- |
+| 1 | **Base Auth & Edge** | Login/logout con `taller_sb_access`, `password.js` y RLS |
+| 2 | **Migración Docker-first** | `Dockerfile`, Compose, `.dockerignore` y `server.mjs` en `8888` |
+| 3 | **Caché segura** | `sessionStorage` (3 min) con invalidación en altas, ediciones y bajas |
+| 4 | **Cierre de OAuth y limpieza** | Callback validado y depuración de archivos heredados |
+| 5 | **Agentes de IA** | `/api/agent/*` con tools de lectura, guardrails y confirmación de escritura |
+| 6 | **Hardening y deploy** | Auditoría de secretos, rotación de llaves y despliegue |
 
 ---
 
 ## Cómo contribuir
 
-1. Haz **fork** y crea una rama (`git checkout -b feat/agente-recepcion`).
-2. Verifica en local con `dev-edge.mjs` + `npm run dev` y revisa que `npm run build` compile sin errores.
+1. Haz **fork** y crea una rama: `git checkout -b feat/agente-recepcion`.
+2. Verifica con `docker compose up -d --build` y que `npm run build` compile sin errores.
 3. Confirma que no haya secretos ni archivos `.env*` en el diff.
-4. Abre el **Pull Request** describiendo el impacto en auth, caché o agentes.
+4. Abre un **Pull Request** describiendo el impacto en Docker, auth, caché o agentes.
 
 ---
 
@@ -286,7 +385,7 @@ Para sumar asistentes (por ejemplo, redactar notas de recepción, consultar disp
 
 | Desarrollador | Rol | Responsabilidades clave | Repositorio |
 | :--- | :--- | :--- | :---: |
-| **Erick Lopez** | Arquitecto de software y líder técnico | Arquitectura full-stack, seguridad Edge/Supabase, flujo local e integración de agentes | [![GitHub](https://img.shields.io/badge/GitHub-Perfil-24292F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ErickLopez-TECH) |
+| **Erick Lopez** | Arquitecto de software y líder técnico | Arquitectura full-stack, Docker/shim Node, seguridad Edge/Supabase e integración de agentes | [![GitHub](https://img.shields.io/badge/GitHub-Perfil-24292F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ErickLopez-TECH) |
 
 </div>
 
