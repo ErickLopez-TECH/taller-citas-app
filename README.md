@@ -2,6 +2,11 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,20,24&height=150&section=header&text=TallerNexus&fontSize=44&fontColor=ffffff&fontAlignY=38&desc=Gesti%C3%B3n%20de%20citas%2C%20clientes%20y%20%C3%B3rdenes%20para%20talleres&descSize=14&descAlignY=60&animation=fadeIn" width="100%" alt="TallerNexus"/>
 
+<p>
+  <a href="docs/casos-de-prueba.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=180&fontSize=34&fontColor=ffffff&fontAlignY=42&descSize=16&descAlignY=68&color=0:064E3B,100:16A34A&text=%F0%9F%A7%AA%20QA&desc=Casos%20de%20prueba%20y%20seguridad" width="49%" alt="QA: casos de prueba y seguridad"/></a>
+  <a href="docs/requerimientos.md"><img src="https://capsule-render.vercel.app/api?type=rounded&height=180&fontSize=34&fontColor=ffffff&fontAlignY=42&descSize=16&descAlignY=68&color=0:0F172A,100:2563EB&text=%F0%9F%93%9A%20Docs&desc=Documentaci%C3%B3n%20de%20requerimientos" width="49%" alt="Documentación de requerimientos"/></a>
+</p>
+
 <a href="https://github.com/ErickLopez-TECH/taller-citas-app">
   <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=3000&pause=900&color=3ECF8E&center=true&vCenter=true&width=600&lines=Citas%2C+clientes+y+%C3%B3rdenes+en+un+solo+lugar;Docker-first+%2B+Supabase+%2B+RLS;Agentes+de+IA+para+tu+taller" width="600" alt="TallerNexus: citas, clientes y órdenes"/>
 </a>
@@ -35,11 +40,7 @@
 
 ## 🎬 Video del sistema
 
-<!--
-  1. Reemplaza ID_DEL_VIDEO (2 veces) por el ID de tu video de YouTube.
-  2. Alternativa sin YouTube: edita este README en GitHub, arrastra tu .mp4
-     y deja la URL generada sola en una línea, en lugar del bloque de abajo.
--->
+
 
 <div align="center">
   <a href="https://www.youtube.com/watch?v=ID_DEL_VIDEO">
@@ -58,6 +59,15 @@
     <td align="center" width="25%"><h3>🤖</h3><b>Agentes IA</b><br/>Recepción y órdenes</td>
   </tr>
 </table>
+
+## 📚 Documentación
+
+| Documento | Contenido | Abrir |
+| :-- | :-- | :--: |
+| 📋 **Requerimientos** | Especificación v1.1: funcionales, no funcionales, reglas de negocio e interfaz | [**Ver →**](docs/requerimientos.md) |
+| 🧪 **Casos de prueba QA** | Suite v1.2: pruebas funcionales, seguridad y criterios de salida | [**Ver →**](docs/casos-de-prueba.md) |
+
+---
 
 ## Contenido
 
@@ -411,7 +421,7 @@ Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes
 
 <a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Escríbeme_por_correo-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Escríbeme_por_correo"/></a>
 
-### 📧 ericklopezborge21@gmail.com
+### 📧 TU_CORREO
 
 </div>
 

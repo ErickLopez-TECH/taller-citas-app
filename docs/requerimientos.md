@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0F172A,50:1E3A8A,100:0EA5E9&height=220&section=header&text=TallerNexus&fontSize=58&fontColor=ffffff&fontAlignY=36&desc=Especificaci%C3%B3n%20de%20Requisitos%20%C2%B7%20v1.1&descSize=18&descAlignY=57&animation=fadeIn" width="100%" alt="TallerNexus: Especificación de Requisitos v1.1"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0F172A,50:1E3A8A,100:0EA5E9&height=220&section=header&text=TallerNexus&fontSize=58&fontColor=ffffff&fontAlignY=36&desc=Especificaci%C3%B3n%20de%20Requisitos%20%C2%B7%20v1.1&descSize=18&descAlignY=57&animation=fadeIn" width="100%" alt="TallerNexus: Especificación de Requisitos v1.2"/>
 
 ### Citas, órdenes de servicio y control de acceso para tu taller
 
