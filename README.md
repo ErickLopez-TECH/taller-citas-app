@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/Legacy-Netlify%20Edge%20(Deno)-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Edge"/>
 </p>
 
-<!-- Documentación y QA: cambia la ruta si mueves o renombras los archivos .md -->
+<!-- Documentación y QA -->
 <p>
   <a href="docs/requerimientos.md"><img src="https://img.shields.io/badge/Documentación-Requerimientos-1E3A8A?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Documentación"/></a>
   <a href="docs/casos-de-prueba.md"><img src="https://img.shields.io/badge/QA-Casos%20de%20prueba-16A34A?style=for-the-badge&logo=checkmarx&logoColor=white" alt="QA"/></a>
 </p>
 
 <p>
-  <a href="#-video-del-sistema"><img src="https://img.shields.io/badge/Ver_video-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Ver_video"/></a>
+  
   <a href="https://github.com/ErickLopez-TECH/taller-citas-app"><img src="https://img.shields.io/badge/Repositorio-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Repositorio"/></a>
   <a href="https://github.com/ErickLopez-TECH/taller-citas-app/fork"><img src="https://img.shields.io/badge/Hacer_fork-6E40C9?style=for-the-badge&logo=git&logoColor=white" alt="Hacer_fork"/></a>
   <a href="mailto:ericklopezborge21@gmail.com?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Contáctame-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Contáctame"/></a>
@@ -36,17 +36,21 @@
 
 </div>
 
-## 🎬 Video del sistema
+## 🖼️ Imágenes del sistema
 
-<!-- ✏️ CAMBIAR: reemplaza ID_DEL_VIDEO (2 veces) por el ID de tu video de YouTube.
-     Ejemplo: en youtube.com/watch?v=abc123 el ID es abc123 -->
+<p align="center"><sub>🔍 Haz clic en una imagen para ampliarla</sub></p>
 
-<div align="center">
-  <a href="https://www.youtube.com/watch?v=ID_DEL_VIDEO">
-    <img src="https://img.youtube.com/vi/ID_DEL_VIDEO/maxresdefault.jpg" width="100%" alt="▶ Ver demostración de TallerNexus"/>
+<p align="center">
+  <a href="https://github.com/user-attachments/assets/df46be2a-f2ee-4986-aa04-8c74db81ed9d">
+    <img src="https://github.com/user-attachments/assets/df46be2a-f2ee-4986-aa04-8c74db81ed9d" width="99%" alt="Vista 1 de TallerNexus"/>
   </a>
-  <p><b>▶ Haz clic en la imagen para ver la demostración</b></p>
-</div>
+</p>
+
+<p align="center">
+  <a href="https://github.com/user-attachments/assets/e68bc5ea-afd1-4957-a82e-1ccdd0598c47"><img src="https://github.com/user-attachments/assets/e68bc5ea-afd1-4957-a82e-1ccdd0598c47" width="23%" alt="Vista 2 de TallerNexus"/></a>
+  <a href="https://github.com/user-attachments/assets/9db97d6e-383f-4d50-9f61-83f1b831f5f8"><img src="https://github.com/user-attachments/assets/9db97d6e-383f-4d50-9f61-83f1b831f5f8" width="40%" alt="Vista 3 de TallerNexus"/></a>
+  <a href="https://github.com/user-attachments/assets/234a5e3e-911e-4bc4-bdd2-6f8ea3d8c0d8"><img src="https://github.com/user-attachments/assets/234a5e3e-911e-4bc4-bdd2-6f8ea3d8c0d8" width="34%" alt="Vista 4 de TallerNexus"/></a>
+</p>
 
 
 <table>
