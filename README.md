@@ -2,6 +2,10 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,20,24&height=150&section=header&text=TallerNexus&fontSize=44&fontColor=ffffff&fontAlignY=38&desc=Gesti%C3%B3n%20de%20citas%2C%20clientes%20y%20%C3%B3rdenes%20para%20talleres&descSize=14&descAlignY=60&animation=fadeIn" width="100%" alt="TallerNexus"/>
 
+<a href="https://github.com/ErickLopez-TECH/taller-citas-app">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=3000&pause=900&color=3ECF8E&center=true&vCenter=true&width=600&lines=Citas%2C+clientes+y+%C3%B3rdenes+en+un+solo+lugar;Docker-first+%2B+Supabase+%2B+RLS;Agentes+de+IA+para+tu+taller" width="600" alt="TallerNexus: citas, clientes y órdenes"/>
+</a>
+
 <p>
   <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19 + Vite"/>
   <img src="https://img.shields.io/badge/Runtime-Docker%20%2B%20Node%2022-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker + Node 22"/>
@@ -14,6 +18,16 @@
   <b>Sistema web de citas, clientes y órdenes con arquitectura Docker-first, cookies seguras y capa de agentes</b><br/>
   <code>HttpOnly</code> auth, <code>server.mjs</code> shim, <code>HEALTHCHECK</code> y caché en <code>sessionStorage</code>
 </p>
+
+<p>
+  <a href="#-video-del-sistema"><img src="https://img.shields.io/badge/Ver_video-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Ver_video"/></a>
+  <a href="https://github.com/ErickLopez-TECH/taller-citas-app"><img src="https://img.shields.io/badge/Repositorio-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Repositorio"/></a>
+  <a href="https://github.com/ErickLopez-TECH/taller-citas-app/fork"><img src="https://img.shields.io/badge/Hacer_fork-6E40C9?style=for-the-badge&logo=git&logoColor=white" alt="Hacer_fork"/></a>
+  <a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Contáctame-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Contáctame"/></a>
+</p>
+
+<h3>📬 ¿Ideas o ganas de participar? Escríbeme</h3>
+<h3><a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar">TU_CORREO</a></h3>
 
 </div>
 
@@ -36,6 +50,15 @@
 
 ---
 
+<table>
+  <tr>
+    <td align="center" width="25%"><h3>📅</h3><b>Citas</b><br/>Agenda y disponibilidad</td>
+    <td align="center" width="25%"><h3>🔧</h3><b>Órdenes</b><br/>Servicios y reportes</td>
+    <td align="center" width="25%"><h3>🔐</h3><b>Seguridad</b><br/>HttpOnly, OTP y RLS</td>
+    <td align="center" width="25%"><h3>🤖</h3><b>Agentes IA</b><br/>Recepción y órdenes</td>
+  </tr>
+</table>
+
 ## Contenido
 
 1. [Resumen ejecutivo](#resumen-ejecutivo)
@@ -52,7 +75,8 @@
 12. [Solución de problemas](#solución-de-problemas)
 13. [Roadmap de desarrollo](#roadmap-de-desarrollo)
 14. [Cómo contribuir](#cómo-contribuir)
-15. [Equipo de desarrollo](#equipo-de-desarrollo)
+15. [Contacto y colaboración](#contacto-y-colaboración)
+16. [Equipo de desarrollo](#equipo-de-desarrollo)
 
 ---
 
@@ -93,7 +117,7 @@
 | Frontend Vite (`npm run dev` / `build`) | ✅ | ✅ | ✅ |
 | Runner legado `dev-edge.mjs` (`8787`) | ✅ | ✅ | ✅ |
 | Despliegue Edge en Netlify (legado) | ✅ | ✅ | ✅ |
-| Subagente / servicio Python (opcional) | ✅ | ✅ | ✅ |
+| Subagente / servicio Python | ✅ | ✅ | ✅ |
 
 ---
 
@@ -159,7 +183,7 @@ flowchart TD
 ├──────────────────────────────────────────────┤
 │ HANDLERS      auth, citas, clientes, órdenes │  Validación de rol y RLS
 ├───────────────────────┬──────────────────────┤
-│ SUPABASE              │ AGENTES (opcional)   │  Datos / Asistente y tools
+│ SUPABASE              │ AGENTES IA           │  Datos / Asistente y tools
 └───────────────────────┴──────────────────────┘
 ```
 
@@ -185,7 +209,7 @@ taller-citas-app/
 │   ├── components/             # AppShell, CitasPanel, ClientesPanel, LoginForm
 │   ├── services/               # authApi.js y clientes HTTP
 │   └── styles/                 # Estilos base y shell
-├── agents/                     # (Opcional) Agentes y herramientas IA
+├── agents/                     # Agentes y herramientas IA
 ├── .dockerignore               # Excluye secretos y .git del build
 ├── .env.example                # Plantilla de variables sin secretos
 ├── .env.local                  # Variables locales (no versionar)
@@ -205,11 +229,11 @@ taller-citas-app/
 
 | Opción | Cuándo usarla |
 | :-- | :-- |
-| **Clonar** | Trabajar directamente sobre el repositorio con permisos de escritura |
-| **Fork** | Experimentar en tu cuenta de GitHub y abrir *pull requests* |
+| [**Clonar**](https://github.com/ErickLopez-TECH/taller-citas-app.git) | Trabajar directamente sobre el repositorio con permisos de escritura |
+| [**Fork**](https://github.com/ErickLopez-TECH/taller-citas-app/fork) | Experimentar en tu cuenta de GitHub y abrir *pull requests* |
 
 ```bash
-git clone https://github.com/<usuario>/taller-citas-app.git
+git clone https://github.com/ErickLopez-TECH/taller-citas-app.git
 cd taller-citas-app
 ```
 
@@ -368,10 +392,28 @@ Para sumar asistentes (notas de recepción, disponibilidad o resumen de órdenes
 
 ## Cómo contribuir
 
-1. Haz **fork** y crea una rama: `git checkout -b feat/agente-recepcion`.
+1. Haz [**fork**](https://github.com/ErickLopez-TECH/taller-citas-app/fork) y crea una rama: `git checkout -b feat/agente-recepcion`.
 2. Verifica con `docker compose up -d --build` y que `npm run build` compile sin errores.
 3. Confirma que no haya secretos ni archivos `.env*` en el diff.
 4. Abre un **Pull Request** describiendo el impacto en Docker, auth, caché o agentes.
+
+---
+
+## Contacto y colaboración
+
+<div align="center">
+
+### 🚀 ¡Construyamos TallerNexus juntos!
+
+| 💡 Proponer ideas | 🤝 Participar en proyectos | 🔑 Solicitar ingreso |
+| :--: | :--: | :--: |
+| Mejoras y nuevas funciones | Código, diseño o pruebas | Acceso a proyectos |
+
+<a href="mailto:TU_CORREO?subject=TallerNexus%20-%20Quiero%20colaborar"><img src="https://img.shields.io/badge/Escríbeme_por_correo-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Escríbeme_por_correo"/></a>
+
+### 📧 ericklopezborge21@gmail.com
+
+</div>
 
 ---
 
